@@ -89,10 +89,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoodschappenConfigEntry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.runtime_data.ids.update(_zoek_ids(hass, entry))
 
-    # Het weekmenu standaard delen met Assist; daarna geldt wat de gebruiker zelf instelt.
-    if not opslag.gedeeld:
-        async_expose_entity(hass, "conversation", entry.runtime_data.ids["kalender"], True)
-        opslag.gedeeld = True
+    # Eén keer delen met Assist, ook als Home Assistant nieuwe entiteiten niet vanzelf deelt.
+    # Daarna geldt wat de gebruiker zelf instelt.
+    ids = entry.runtime_data.ids
+    delen = {k: ids[k] for k in ("gerechten", "bakjes", "kalender")}
+    if not entry.options.get(CONF_LIJST):
+        delen["lijst"] = ids["lijst"]
+    if nieuw := delen.keys() - set(opslag.gedeeld):
+        for sleutel in nieuw:
+            async_expose_entity(hass, "conversation", delen[sleutel], True)
+        opslag.gedeeld = sorted({*opslag.gedeeld, *nieuw})
         opslag.bewaar()
 
     timers.hervat()
