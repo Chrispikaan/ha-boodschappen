@@ -99,6 +99,17 @@ function timers(h) {
 const sein = (h) => (INFO?.timers || []).map((id) => h.states[id]?.last_updated || "").join("|");
 const timerRij = (t) => `<div class="tm ${t.st}"><span class="tn">${t.st === "klaar" ? "🔔" : "⏲️"} ${esc(t.naam)}</span><b class="tt" data-t="${t.i}">${t.st === "klaar" ? "Klaar!" : klok(t.rest)}</b>${t.st === "klaar" ? `<button data-a="tstop" data-v="${t.i}" class="tok">OK</button>` : `<button data-a="tpauze" data-v="${t.i}" aria-label="${t.st === "pauze" ? "Verder" : "Pauze"}"><ha-icon icon="mdi:${t.st === "pauze" ? "play" : "pause"}"></ha-icon></button><button data-a="tstop" data-v="${t.i}" aria-label="Stop timer"><ha-icon icon="mdi:close"></ha-icon></button>`}<i data-b="${t.i}" style="width:${t.duur ? Math.min(100, Math.max(0, (t.rest / t.duur) * 100)) : 0}%"></i></div>`;
 const timerActie = (h, wat, i) => h.callService("boodschappen", wat === "stop" ? "kooktimer_stoppen" : "kooktimer_pauzeren", { nummer: +i });
+const MINUTEN = [3, 5, 10, 15, 20, 30];
+const leesMinuten = (v) => { const l = String(v ?? "").split(/[,;\s]+/).map(Number).filter((n) => n > 0 && n <= 1440); return l.length ? [...new Set(l)].slice(0, 12) : [3, 5, 10, 15]; };
+/* knoppen om meteen een timer te starten, met een formulier voor een eigen naam en tijd */
+const startVak = (minuten, open) => `<div class="snel"><div class="sk">${minuten.map((m) => `<button type="button" data-a="tsnel" data-v="${m}">${m} min</button>`).join("")}${open ? "" : '<button type="button" data-a="tanders">Anders…</button>'}</div>
+  <form ${open ? "" : "hidden"}><input class="sn" maxlength="100" placeholder="Waarvoor? Bijv. eieren" aria-label="Naam van de timer"><input class="sm" inputmode="decimal" placeholder="min" aria-label="Minuten"><button aria-label="Timer starten"><ha-icon icon="mdi:play"></ha-icon></button></form></div>`;
+async function snelStart(root, h, min) {
+  const naam = root.querySelector(".sn"), veld = root.querySelector(".sm"), m = min ?? parseFloat(veld.value.replace(",", "."));
+  if (!(m > 0 && m <= 1440)) throw new Error("Vul het aantal minuten in");
+  await h.callService("boodschappen", "kooktimer_starten", { naam: netjes(naam.value) || `${String(m).replace(".", ",")} minuten`, minuten: m }, undefined, false);
+  naam.value = veld.value = "";
+}
 function tik(root, h) {
   const l = timers(h);
   l.forEach((t) => {
@@ -131,6 +142,11 @@ const TCSS = `
 .tm.klaar .tok{width:auto;padding:0 20px;background:rgba(255,255,255,.25);font-weight:600}
 @keyframes puls{to{filter:brightness(1.25)}}
 @media (prefers-reduced-motion:reduce){.tm.klaar{animation:none}}
+.snel{display:grid;gap:8px}.snel .sk{display:flex;flex-wrap:wrap;gap:8px}.snel form{display:flex;gap:8px}.snel form[hidden]{display:none}
+.snel button{height:44px;border:0;border-radius:22px;padding:0 16px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color);font:inherit;font-size:15px;cursor:pointer;flex:1 0 auto}
+.snel form button{flex:none;width:48px;padding:0;background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff)}
+.snel input{box-sizing:border-box;height:44px;min-width:0;border:1px solid var(--divider-color,#ddd);border-radius:12px;padding:0 12px;background:var(--card-background-color);color:var(--primary-text-color);font:inherit;font-size:16px}
+.snel .sn{flex:1}.snel .sm{width:68px;flex:none}
 `;
 
 const CSS = TCSS + `
@@ -143,7 +159,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .nav{display:flex;gap:8px;padding:10px 12px 0;align-items:center}
 .nav button{height:48px;border-radius:24px;padding:0 6px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:500;font-size:15px;white-space:nowrap}
 .nav ha-icon{--mdc-icon-size:20px}.wide .nav button{font-size:16px}
-@media (max-width:420px){.nav .home~.tab ha-icon{display:none}}
+@media (max-width:420px){.nav .home~.tab ha-icon,.nav .klokje{display:none}}
 .nav .tab{flex:1;background:var(--card-background-color)}
 .nav .tab.aan{background:var(--accent);color:var(--text-primary-color,#fff)}
 .nav .home{padding:0;width:48px;flex:none;background:var(--card-background-color)}
@@ -243,6 +259,7 @@ h3 span{flex:1}
 .nrs .aan{background:var(--accent);color:var(--text-primary-color,#fff)}.nrs button:disabled{opacity:.3;cursor:default}
 .keuze{display:flex;flex-wrap:wrap;gap:8px;max-height:148px;overflow-y:auto}
 .keuze .chip{background:var(--primary-background-color)}
+.keuze .chip.aan{background:var(--accent)}
 .vel input[type=date]{min-height:50px;color-scheme:light dark}
 .feit{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;font-size:17px;margin:0}.feit dt{color:var(--secondary-text-color)}.feit dd{margin:0}
 .seg{display:flex;gap:6px;padding:4px;border-radius:26px;background:var(--primary-background-color)}
@@ -251,7 +268,7 @@ h3 span{flex:1}
 .vs{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain;padding:2px}
 .vs>*{flex:none}
 .vs h4{margin:4px 0 0;font-size:16px;font-weight:500}
-.ktimers{display:grid;gap:8px}.wide .ktimers{grid-template-columns:1fr 1fr}
+.ktimers{display:grid;gap:8px}.wide .ktimers:not(.alletimers){grid-template-columns:1fr 1fr}.alletimers:not(:empty){margin-bottom:12px}
 .ktimers .tm{background:var(--primary-background-color)}.ktimers .tm.klaar{background:var(--error-color,#db4437)}
 .tm button.start{width:auto;padding:0 18px;background:var(--accent);color:var(--text-primary-color,#fff);font-weight:500}
 .nodig{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 16px;font-size:16px}
@@ -335,7 +352,8 @@ class BoodschappenCard extends HTMLElement {
         <button class="tab aan" data-a="tab" data-v="lijst"><ha-icon icon="mdi:cart-outline"></ha-icon><span class="t-lijst">Lijst</span></button>
         <button class="tab" data-a="tab" data-v="gerechten"><ha-icon icon="mdi:silverware-fork-knife"></ha-icon>Gerechten</button>
         <button class="tab" data-a="tab" data-v="planning"><ha-icon icon="mdi:calendar-week"></ha-icon>Planning</button>
-        <button class="tab" data-a="tab" data-v="bakjes"><ha-icon icon="mdi:food-takeout-box-outline"></ha-icon>Bakjes</button></div>
+        <button class="tab" data-a="tab" data-v="bakjes"><ha-icon icon="mdi:food-takeout-box-outline"></ha-icon>Bakjes</button>
+        <button class="home klokje" data-a="timers" aria-label="Kooktimers"><ha-icon icon="mdi:timer-outline"></ha-icon></button></div>
       <div class="tbalk"></div>
       <div class="pag aan" data-p="lijst">
         <form class="balk"><button type="button" class="rond licht btn-kies" data-a="kies" aria-label="Producten kiezen"><ha-icon icon="mdi:view-grid-plus-outline"></ha-icon></button>
@@ -357,7 +375,7 @@ class BoodschappenCard extends HTMLElement {
   }
   _terugknop() {
     // op een dashboard: huisje naar de pagina uit "terug"; in de zijbalk op een smal scherm: het menu
-    const t = this.c.terug, menu = this.c.menu && (this.smal || this._h.dockedSidebar === "always_hidden"), b = this.$(".home");
+    const t = this.c.terug, menu = this.c.menu && (this.smal || this._h.dockedSidebar === "always_hidden"), b = this.$(".home:not(.klokje)");
     this._thuis = typeof t === "string" ? t : t[(this._h.user?.name || "").toLowerCase()];
     b.hidden = !(this._thuis || menu); b.style.display = b.hidden ? "none" : "";
     b.setAttribute("aria-label", this._thuis ? "Terug naar dashboard" : "Menu openen");
@@ -558,8 +576,9 @@ class BoodschappenCard extends HTMLElement {
 
   /* ---------- timers ---------- */
   _tekenTimers() {
-    const l = timers(this._h), zelf = this.$(".ktimers");
+    const l = timers(this._h), zelf = this.$(".ktimers:not(.alletimers)"), los = this.$(".alletimers");
     this.$(".tbalk").innerHTML = l.map(timerRij).join("");
+    if (los) los.innerHTML = l.map(timerRij).join("");
     if (zelf) zelf.innerHTML = this.g.timers.map((t, i) => {
       const a = l.find((x) => x.naam === t.naam);
       return a ? timerRij(a) : `<div class="tm"><span class="tn">⏲️ ${esc(t.naam)}</span><b class="tt">${klok(t.min * 60)}</b><button class="start" data-a="tstart" data-v="${i}">Start</button></div>`;
@@ -626,6 +645,74 @@ class BoodschappenCard extends HTMLElement {
   }
 
   /* ---------- tekenen ---------- */
+  /* ---------- kooktimers los van een gerecht, en op een dashboard zetten ---------- */
+  _a_timers() {
+    this._vel(`<div class="kop"><span>Kooktimers</span><button data-a="sluit" aria-label="Sluiten"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      <div class="vs"><div class="ktimers alletimers"></div>${startVak(MINUTEN, true)}</div>
+      ${this._h.user?.is_admin ? '<div class="knoppen"><button class="knop licht" data-a="dash"><ha-icon icon="mdi:view-dashboard-outline"></ha-icon> Op een dashboard zetten</button></div>' : ""}`);
+    this.$(".snel form").addEventListener("submit", (e) => { e.preventDefault(); this._a_tsnel(); });
+    this._tekenTimers();
+  }
+  async _a_tsnel(m) {
+    try { await snelStart(this.$(".snel"), this._h, m === undefined ? undefined : +m); this.shadowRoot.activeElement?.blur(); }
+    catch (e) { this._toast(e?.message || "Timer starten niet gelukt"); }
+  }
+  async _a_dash() {
+    const kop = '<div class="kop"><span>Timers op een dashboard</span><button data-a="sluit" aria-label="Sluiten"><ha-icon icon="mdi:close"></ha-icon></button></div>';
+    this._vel(`${kop}<p class="hint">Dashboards laden…</p>`);
+    let l = [];
+    try {
+      const alle = await this._h.callWS({ type: "lovelace/dashboards/list" });
+      const paden = [...alle.filter((d) => d.mode === "storage").map((d) => ({ pad: d.url_path, naam: d.title }))];
+      if (!alle.some((d) => d.url_path === "lovelace")) paden.unshift({ pad: null, naam: "Overzicht" });
+      const uit = await Promise.all(paden.map(async (d) => {
+        try {
+          const c = await this._h.callWS({ type: "lovelace/config", url_path: d.pad, force: false });
+          return (c.views || []).map((v, i) => ({ ...d, i, v, tab: v.title || (c.views.length > 1 ? `Weergave ${i + 1}` : "") }))
+            .filter(({ v }) => !v.strategy && v.type !== "panel");
+        } catch { return []; } // automatisch dashboard: daar is niets om aan te passen
+      }));
+      l = uit.flat();
+    } catch (e) { return this._toast("Dashboards laden niet gelukt"); }
+    if (!this.$(".vel")) return;
+    this.da = { l, kies: l.length === 1 ? 0 : -1, plek: "boven", soort: "knoppen" };
+    if (!l.length) return this._vel(`${kop}<p class="hint">Je hebt nog geen dashboard dat aangepast kan worden. Een automatisch dashboard moet je eerst zelf overnemen: open het, tik op het potlood en kies ervoor om het zelf te beheren.</p><div class="knoppen"><button class="knop" data-a="sluit">Oké</button></div>`);
+    this._vel(`${kop}<div class="vs"><h4>Welk dashboard?</h4><div class="keuze dlijst"></div>
+      <h4>Wat wil je zien?</h4><div class="seg dsoort"><button data-a="dsoort" data-v="knoppen">Met startknoppen</button><button data-a="dsoort" data-v="lopend">Alleen als er een loopt</button></div>
+      <h4>Waar?</h4><div class="seg dplek"><button data-a="dplek" data-v="boven">Bovenaan</button><button data-a="dplek" data-v="onder">Onderaan</button></div></div>
+      <div class="knoppen"><button class="knop" data-a="dzet">Toevoegen</button></div>`);
+    this._tekenDash();
+  }
+  _tekenDash() {
+    const d = this.da;
+    this.$(".dlijst").innerHTML = d.l.map((x, i) => `<button class="chip ${i === d.kies ? "aan" : ""}" data-a="dkies" data-v="${i}">${esc(x.naam)}${x.tab ? " · " + esc(x.tab) : ""}</button>`).join("");
+    this.shadowRoot.querySelectorAll(".dsoort button").forEach((b) => b.classList.toggle("aan", b.dataset.v === d.soort));
+    this.shadowRoot.querySelectorAll(".dplek button").forEach((b) => b.classList.toggle("aan", b.dataset.v === d.plek));
+    this.$("[data-a=dzet]").disabled = d.kies < 0;
+  }
+  _a_dkies(i) { this.da.kies = +i; this._tekenDash(); }
+  _a_dsoort(v) { this.da.soort = v; this._tekenDash(); }
+  _a_dplek(v) { this.da.plek = v; this._tekenDash(); }
+  async _a_dzet() {
+    const d = this.da, x = d.l[d.kies], knop = this.$("[data-a=dzet]"); knop.disabled = true;
+    try {
+      // opnieuw lezen, zodat een wijziging van iemand anders niet verloren gaat
+      const c = await this._h.callWS({ type: "lovelace/config", url_path: x.pad, force: true }), v = c.views?.[x.i];
+      if (!v || v.title !== x.v.title || v.path !== x.v.path) throw new Error("Dit dashboard is net gewijzigd, probeer het opnieuw");
+      if (JSON.stringify(v).includes('"custom:kooktimers-card"')) { knop.disabled = false; return this._toast("De kooktimers staan al op dit dashboard"); }
+      const kaart = { type: "custom:kooktimers-card", titel: "Kooktimers", starten: d.soort === "knoppen", verbergen: d.soort === "lopend" };
+      const nieuw = JSON.parse(JSON.stringify(c)), w = nieuw.views[x.i], bij = d.plek === "boven" ? "unshift" : "push";
+      if (w.type === "sections" || w.sections) (w.sections ||= [])[bij]({ type: "grid", cards: [kaart] });
+      else (w.cards ||= [])[bij](kaart);
+      await this._h.callWS({ type: "lovelace/config/save", url_path: x.pad, config: nieuw });
+      this._naar = `/${x.pad || "lovelace"}/${x.v.path || x.i}`;
+      this._vel(`<div class="kop"><span>Toegevoegd</span><button data-a="sluit" aria-label="Sluiten"><ha-icon icon="mdi:close"></ha-icon></button></div>
+        <p class="hint">De kooktimers staan op ${esc(x.naam)}${x.tab ? " · " + esc(x.tab) : ""}. ${d.soort === "lopend" ? "Je ziet ze zodra er een timer loopt. " : ""}Verplaatsen of verwijderen doe je daar met het potlood.</p>
+        <div class="knoppen"><button class="knop licht" data-a="sluit">Klaar</button><button class="knop" data-a="dnaar">Bekijken</button></div>`);
+    } catch (e) { knop.disabled = false; this._toast("Niet gelukt: " + (e?.message || "geen verbinding")); }
+  }
+  _a_dnaar() { this._sluit(); history.pushState(null, "", this._naar); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); }
+
   _vel(h, breed) { this.$(".dlg").innerHTML = `<div class="laag"><div class="vel ${breed ? "breed" : ""}" role="dialog" aria-modal="true">${h}</div></div>`; }
   _sluit() { this.$(".dlg").innerHTML = ""; }
   _a_sluit() { this._sluit(); }
@@ -674,17 +761,43 @@ class BoodschappenCard extends HTMLElement {
   _tekenGerechten() {
     const l = [...(this.ger || [])].sort((a, b) => a.summary.localeCompare(b.summary, "nl"));
     this.$(".gerechten").innerHTML = l.map((g) => { const r = this._lees(g); return `<button class="gerecht" data-a="open" data-v="${esc(g.uid)}"><span class="em" aria-hidden="true">${schotel(g.summary)}</span><span>${esc(g.summary)}<small>${r.ingr.length} ingrediënten${r.stappen.length ? " · met recept" : ""}</small></span></button>`; }).join("")
-      + `<button class="gerecht plus" data-a="nieuwgerecht"><ha-icon icon="mdi:plus"></ha-icon>Nieuw gerecht</button>`;
+      + `<button class="gerecht plus" data-a="nieuwgerecht"><ha-icon icon="mdi:plus"></ha-icon>Nieuw gerecht</button><button class="gerecht plus" data-a="timers"><ha-icon icon="mdi:timer-outline"></ha-icon>Kooktimer</button>`;
   }
 }
 class KooktimersCard extends HTMLElement {
   setConfig(c) {
-    this.c = c;
-    if (this.shadowRoot) return;
-    this.attachShadow({ mode: "open" }).innerHTML = `<style>${TCSS}:host{display:block}.k{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));color:var(--primary-text-color)}.tm{min-height:68px}.tm .tn{font-size:18px}.tm .tt{font-size:30px}</style><div class="k"></div>`;
-    this.shadowRoot.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b) timerActie(this._h, b.dataset.a === "tstop" ? "stop" : "pauze", b.dataset.v).catch(() => {}); });
+    this.c = c || {};
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+      this.shadowRoot.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-a]"), a = b?.dataset.a;
+        if (a === "tstop" || a === "tpauze") this._doe(timerActie(this._h, a === "tstop" ? "stop" : "pauze", b.dataset.v));
+        if (a === "tsnel") this._doe(snelStart(this.shadowRoot, this._h, +b.dataset.v));
+        if (a === "tanders") { const f = this.shadowRoot.querySelector(".snel form"); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input").focus(); }
+      });
+    }
+    const vak = this.c.starten || this.c.titel;
+    this.shadowRoot.innerHTML = `<style>${TCSS}:host{display:block}:host([hidden]){display:none}ha-card{padding:14px 16px;display:grid;gap:12px}h3{margin:0;font-size:18px;font-weight:500;color:var(--primary-text-color)}.k{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));color:var(--primary-text-color)}.k:empty{display:none}.tm{min-height:68px}.tm .tn{font-size:18px}.tm .tt{font-size:30px}ha-card .tm:not(.klaar){background:var(--secondary-background-color)}.geen{margin:0;color:var(--secondary-text-color);font-size:14px}</style>
+      ${vak ? "<ha-card>" : ""}${this.c.titel ? `<h3>${esc(this.c.titel)}</h3>` : ""}<div class="k"></div><p class="geen" hidden>Er lopen geen kooktimers</p>${this.c.starten ? startVak(leesMinuten(this.c.minuten)) : ""}${vak ? "</ha-card>" : ""}`;
+    this.shadowRoot.querySelector(".snel form")?.addEventListener("submit", (e) => { e.preventDefault(); this._doe(snelStart(this.shadowRoot, this._h)); });
+    this._sein = null; if (this._h) this.hass = this._h;
   }
-  set hass(h) { this._h = h; const n = sein(h); if (n !== this._sein) { this._sein = n; this.shadowRoot.querySelector(".k").innerHTML = timers(h).map(timerRij).join(""); } }
+  _doe(p) { p.catch((e) => this.dispatchEvent(new CustomEvent("hass-notification", { bubbles: true, composed: true, detail: { message: e?.message || "Niet gelukt" } }))); }
+  set hass(h) {
+    this._h = h; if (!this.c) return;
+    const n = sein(h); if (n === this._sein) return;
+    this._sein = n; this._aantal = timers(h).length;
+    this.shadowRoot.querySelector(".k").innerHTML = timers(h).map(timerRij).join("");
+    this._zicht();
+  }
+  set preview(v) { this._preview = v; if (this.c) this._zicht(); }
+  _zicht() { // in de bewerkstand altijd zichtbaar, anders kun je de kaart niet terugvinden
+    const weg = !!this.c.verbergen && !this._aantal && !this._preview;
+    this.shadowRoot.querySelector(".geen").hidden = !!this._aantal || !!this.c.starten;
+    if (weg === this.hidden) return;
+    this.hidden = weg; this.style.display = weg ? "none" : "";
+    this.dispatchEvent(new CustomEvent("card-visibility-changed", { bubbles: true, composed: true, detail: { value: !weg } }));
+  }
   connectedCallback() {
     const start = () => { if (!INFO && this._h) laadInfo(this._h).then(() => (this.hass = this._h)).catch(() => {}); };
     start(); let n = 0;
@@ -692,6 +805,16 @@ class KooktimersCard extends HTMLElement {
   }
   disconnectedCallback() { clearInterval(this._tik); }
   getCardSize() { return 2; }
+  getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
+  static getStubConfig() { return { titel: "Kooktimers", starten: true, verbergen: false }; }
+  static getConfigForm() {
+    const naam = { titel: "Titel", starten: "Knoppen om een timer te starten", minuten: "Minuten op de knoppen", verbergen: "Verbergen als er geen timer loopt" };
+    const uitleg = { minuten: "Bijvoorbeeld: 3, 5, 10, 15", verbergen: "In de bewerkstand blijft de kaart wel zichtbaar." };
+    return {
+      schema: [{ name: "titel", selector: { text: {} } }, { name: "starten", selector: { boolean: {} } }, { name: "minuten", selector: { text: {} } }, { name: "verbergen", selector: { boolean: {} } }],
+      computeLabel: (x) => naam[x.name], computeHelper: (x) => uitleg[x.name],
+    };
+  }
 }
 if (!customElements.get("kooktimers-card")) customElements.define("kooktimers-card", KooktimersCard);
 const metDeel2 = () => {
@@ -703,4 +826,6 @@ window.addEventListener("boodschappen-deel2", metDeel2); metDeel2();
 window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === "boodschappen-card")) window.customCards.push(
   { type: "boodschappen-card", name: "Boodschappen", description: "Boodschappenlijst, gerechten, planning en bakjes" },
-  { type: "kooktimers-card", name: "Kooktimers", description: "Lopende kooktimers met resterende tijd" });
+  { type: "kooktimers-card", name: "Kooktimers", preview: true, description: "Lopende kooktimers, met knoppen om er een te starten",
+    // Home Assistant stelt deze kaart voor als je een kooktimer-entiteit kiest
+    getEntitySuggestion: (h, id) => h.entities?.[id]?.platform === "boodschappen" && id.startsWith("sensor.") ? { config: { type: "custom:kooktimers-card", ...KooktimersCard.getStubConfig() } } : null });
