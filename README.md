@@ -43,6 +43,8 @@ terug: /dashboard-tablet/0   # optioneel: huisje dat teruggaat naar je dashboard
 type: custom:kooktimers-card
 ```
 
+Vanaf een ander dashboard kun je ook naar de pagina zelf linken: `/boodschappen?terug=/dashboard-tablet/0`. Het huisje brengt je dan terug. Zet er `#planning`, `#gerechten` of `#bakjes` achter om dat tabblad te openen.
+
 Gebruik voor `boodschappen-card` een weergave van het type *paneel (één kaart)*.
 
 ## Gegevens
