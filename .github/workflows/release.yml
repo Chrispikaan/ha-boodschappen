@@ -1,0 +1,35 @@
+# Maakt een release zodra er op main een nieuw versienummer in manifest.json staat.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [custom_components/boodschappen/manifest.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Release maken
+        run: |
+          set -euo pipefail
+          versie=$(gh api "repos/$GH_REPO/contents/custom_components/boodschappen/manifest.json?ref=$GITHUB_SHA" \
+            -H "Accept: application/vnd.github.raw+json" | jq -r .version)
+          if ! [[ "$versie" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Ongeldig versienummer: $versie"
+            exit 1
+          fi
+          if gh release view "$versie" >/dev/null 2>&1; then
+            echo "Release $versie bestaat al"
+            exit 0
+          fi
+          gh release create "$versie" --target "$GITHUB_SHA" --title "$versie" --generate-notes
