@@ -34,6 +34,7 @@ from .const import (
     STANDAARD_BAKJES,
 )
 from .opslag import Opslag
+from .productnamen import Productnamen
 from .timers import Kooktimers
 from .winkel import volg_telefoons
 from .zinnen import registreer_zinnen
@@ -52,6 +53,7 @@ class Gegevens:
     opslag: Opslag
     timers: Kooktimers
     ids: dict[str, str]
+    producten: Productnamen
 
 
 type BoodschappenConfigEntry = ConfigEntry[Gegevens]
@@ -78,7 +80,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoodschappenConfigEntry)
     opslag = Opslag(hass)
     await opslag.laden()
     timers = Kooktimers(hass, opslag)
-    entry.runtime_data = Gegevens(opslag, timers, {})
+    entry.runtime_data = Gegevens(
+        opslag, timers, {}, await hass.async_add_executor_job(Productnamen, MAP / "producten.js")
+    )
 
     register = er.async_get(hass)
     if entry.options.get(CONF_LIJST) and (

@@ -25,3 +25,40 @@ def test_optellen_en_voorraad():
 
 def test_zelfde_ingredient_twee_keer():
     assert plan([], "2 uien\n3 uien") == ["5 uien"]
+
+
+PAD2 = PAD.with_name("productnamen.py")
+spec2 = importlib.util.spec_from_file_location("productnamen", PAD2)
+productnamen = importlib.util.module_from_spec(spec2)
+spec2.loader.exec_module(productnamen)
+NAMEN = productnamen.Productnamen(PAD.parent / "frontend/producten.js")
+
+
+def test_productnamen():
+    for invoer, verwacht in {
+        "verse basilicumblaadjes": "basilicum vers",
+        "extra vergine olijfolie": "olijfolie",
+        "geraspte Parmezaanse kaas": "parmezaanse kaas",
+        "geraspte kaas": "geraspte kaas",
+        "kleine tomaatjes": "tomaatjes",
+        "rode ui": "rode uien",
+        "kleine courgette": "courgette",
+        "gerookt paprikapoeder": "gerookt paprikapoeder",
+        "Italiaanse kruiden": "Italiaanse kruiden",
+        "tijmblaadjes": "tijm vers",
+        "geheim ingrediënt": "geheim ingrediënt",
+    }.items():
+        assert NAMEN.herken(invoer) == verwacht, invoer
+
+
+def test_hoeveelheid():
+    for invoer, verwacht in {
+        "250-300 g cherrytomaten": "300 g cherrytomaten",
+        "1 – 2 tenen knoflook": "2 tenen knoflook",
+        "1/2 ui": "0,5 ui",
+        "1 1/2 l melk": "1,5 l melk",
+        "½ citroen": "0,5 citroen",
+        "400 g pasta": "400 g pasta",
+        "7-up": "7-up",
+    }.items():
+        assert productnamen.hoeveelheid(invoer) == verwacht, invoer
