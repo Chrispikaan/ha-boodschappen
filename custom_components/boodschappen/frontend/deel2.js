@@ -87,14 +87,25 @@ Object.assign(Card.prototype, {
     return `<p class="uitleg">Dit heb je normaal altijd in huis en wordt bij gerechten overgeslagen. Is er iets op? Tik het aan, dan komt het op je lijst.</p>${tegels(v)}<button class="klein" data-a="vvopen">Voorraad aanpassen</button>`;
   },
   _a_vvopen() {
-    this._vel(`${KOP("Vaste voorraad")}<div class="vs"><form class="invoer"><input class="vvn" placeholder="Bijv. sojasaus" aria-label="Product" autocomplete="off"><button class="knop">Toevoegen</button></form><p class="hint">Tik op een product om het te verwijderen.</p><div class="weg"></div></div>`);
+    this._vel(`${KOP("Vaste voorraad")}<div class="vs"><form class="invoer"><input class="vvn" placeholder="Bijv. sojasaus" aria-label="Product" autocomplete="off"><button class="knop">Toevoegen</button></form><div class="isug"></div><p class="hint">Tik hieronder op een product om het te verwijderen.</p><div class="weg"></div></div>`);
     this.$(".invoer").addEventListener("submit", (e) => {
-      e.preventDefault(); const n = netjes(this.$(".vvn").value); if (!n) return;
-      this.$(".vvn").value = ""; this._vv((l) => (l.some((x) => zelfde(x, n)) ? l : [...l, n]));
+      e.preventDefault(); const n = netjes(this.$(".vvn").value); if (n) this._a_vvkies(n);
     });
+    this.$(".vvn").addEventListener("input", () => this._vvHulp());
+    this.$(".isug").addEventListener("pointerdown", (e) => e.preventDefault()); // toetsenbord open houden
     this._tekenVv(this._regels("Vaste voorraad"));
   },
-  _tekenVv(l) { const w = this.$(".weg"); if (w) w.innerHTML = [...l].sort((a, b) => a.localeCompare(b, "nl")).map((x) => `<button class="chip" data-a="vvweg" data-v="${esc(x)}" aria-label="${esc(x)} verwijderen">${herken(x).e} ${esc(hoofd(x))} ✕</button>`).join(""); },
+  _a_vvkies(n) {
+    this.$(".vvn").value = ""; this._vv((l) => (l.some((x) => zelfde(x, n)) ? l : [...l, n])); this._vvHulp();
+  },
+  _vvHulp() { // suggesties uit de productenlijst, zonder wat er al in de voorraad staat
+    const b = this.$(".isug"), n = netjes(this.$(".vvn").value), al = this._vvl || [];
+    const heb = al.some((x) => zelfde(x, n)), l = heb ? [] : zoek(n, 20).filter((w) => !al.some((x) => zelfde(x, w))).slice(0, 12);
+    b.innerHTML = l.length ? l.map((w) => chip("vvkies", w, w, plat(w) === plat(n))).join("")
+      : `<span class="hint">${heb ? "Staat al in je voorraad" : n.length > 1 ? "Geen suggestie, je mag het gewoon zo toevoegen" : "Typ een product en tik een suggestie aan"}</span>`;
+    b.scrollLeft = 0;
+  },
+  _tekenVv(l) { this._vvl = l; if (this.$(".vvn")) this._vvHulp(); const w = this.$(".weg"); if (w) w.innerHTML = [...l].sort((a, b) => a.localeCompare(b, "nl")).map((x) => `<button class="chip" data-a="vvweg" data-v="${esc(x)}" aria-label="${esc(x)} verwijderen">${herken(x).e} ${esc(hoofd(x))} ✕</button>`).join(""); },
   async _vv(fn) { try { await this._schrijf("Vaste voorraad", (l) => { const n = fn(l); this._tekenVv(n); return n; }); } catch (e) { this._toast("Opslaan niet gelukt"); } },
   _a_vvweg(x) { this._vv((l) => l.filter((y) => y !== x)); },
 
