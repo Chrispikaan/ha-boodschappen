@@ -1,0 +1,152 @@
+{
+  "title": "Boodschappen",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Boodschappen",
+        "data": {
+          "lijst": "Existing shopping list",
+          "aantal_bakjes": "Number of containers",
+          "telefoons": "Reminder at the shop on",
+          "zinnen": "Dutch sentences for Assist",
+          "zijbalk": "Show in sidebar"
+        },
+        "data_description": {
+          "lijst": "Leave empty to create a new list.",
+          "telefoons": "These phones receive the list after one minute in a zone whose name starts with Winkel.",
+          "zinnen": "These work without AI."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Boodschappen",
+        "data": {
+          "lijst": "Existing shopping list",
+          "aantal_bakjes": "Number of containers",
+          "telefoons": "Reminder at the shop on",
+          "zinnen": "Dutch sentences for Assist",
+          "zijbalk": "Show in sidebar"
+        },
+        "data_description": {
+          "lijst": "Leave empty to create a new list.",
+          "telefoons": "These phones receive the list after one minute in a zone whose name starts with Winkel.",
+          "zinnen": "These work without AI."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "kooktimer": {
+        "state": {
+          "idle": "Free",
+          "active": "Running",
+          "paused": "Paused",
+          "finished": "Finished"
+        }
+      }
+    }
+  },
+  "services": {
+    "gerecht_op_lijst": {
+      "name": "Dish to shopping list",
+      "description": "Adds the ingredients of a dish to the shopping list, scaled to the number of people.",
+      "fields": {
+        "gerecht": {
+          "name": "Dish",
+          "description": "Name from the dishes list."
+        },
+        "personen": {
+          "name": "People",
+          "description": "Leave empty to use the recipe's number."
+        },
+        "overslaan": {
+          "name": "Skip",
+          "description": "Ingredients to leave out."
+        },
+        "voorraad_meenemen": {
+          "name": "Include standing stock",
+          "description": "Also adds products from the standing stock."
+        }
+      }
+    },
+    "kooktimer_starten": {
+      "name": "Start cooking timer",
+      "description": "Starts a named cooking timer.",
+      "fields": {
+        "naam": {
+          "name": "Name",
+          "description": "What the timer is for."
+        },
+        "minuten": {
+          "name": "Minutes",
+          "description": "Number of minutes."
+        }
+      }
+    },
+    "kooktimer_pauzeren": {
+      "name": "Pause or resume cooking timer",
+      "description": "Pauses a running timer, or resumes it.",
+      "fields": {
+        "nummer": {
+          "name": "Number",
+          "description": "1 to 5."
+        }
+      }
+    },
+    "kooktimer_stoppen": {
+      "name": "Stop cooking timer",
+      "description": "Stops a timer or confirms a finished one.",
+      "fields": {
+        "nummer": {
+          "name": "Number",
+          "description": "1 to 5."
+        }
+      }
+    },
+    "overnemen": {
+      "name": "Copy existing lists",
+      "description": "Copies existing lists and a calendar into this integration. Originals stay and duplicates are skipped.",
+      "fields": {
+        "lijst": {
+          "name": "Shopping list",
+          "description": "List to copy."
+        },
+        "gerechten": {
+          "name": "Dishes",
+          "description": "List to copy."
+        },
+        "bakjes": {
+          "name": "Containers",
+          "description": "List to copy."
+        },
+        "instellingen": {
+          "name": "Settings",
+          "description": "List with stock, route and purchases."
+        },
+        "weekmenu": {
+          "name": "Week menu",
+          "description": "Calendar to copy."
+        }
+      }
+    },
+    "gerechten_exporteren": {
+      "name": "Export dishes",
+      "description": "Returns all dishes, to import on another server.",
+      "fields": {}
+    },
+    "gerechten_importeren": {
+      "name": "Import dishes",
+      "description": "Adds exported dishes. Existing names are skipped.",
+      "fields": {
+        "gerechten": {
+          "name": "Dishes",
+          "description": "The rows under gerechten from the export result."
+        }
+      }
+    }
+  }
+}
