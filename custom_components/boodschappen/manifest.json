@@ -1,0 +1,14 @@
+{
+  "domain": "boodschappen",
+  "name": "Boodschappen",
+  "after_dependencies": ["mobile_app"],
+  "codeowners": ["@Chrispikaan"],
+  "config_flow": true,
+  "dependencies": ["calendar", "conversation", "frontend", "homeassistant", "http", "llm", "panel_custom", "todo", "websocket_api"],
+  "documentation": "https://github.com/Chrispikaan/ha-boodschappen",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Chrispikaan/ha-boodschappen/issues",
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

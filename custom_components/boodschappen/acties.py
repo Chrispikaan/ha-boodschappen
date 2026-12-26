@@ -1,0 +1,220 @@
+"""Acties (services) van de integratie."""
+
+import datetime as dt
+from typing import Any
+
+import probatio
+
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.util import dt as dt_util
+
+from .const import AANTAL_TIMERS, DOMAIN, LIJSTEN
+from .recepten import maak_plan
+
+
+def _entry(hass: HomeAssistant):
+    from . import geladen  # noqa: PLC0415 - anders importeren ze elkaar in een kringetje
+
+    if not (entry := geladen(hass)):
+        raise ServiceValidationError("Boodschappen is niet ingesteld")
+    return entry
+
+
+async def lees_lijst(hass: HomeAssistant, entity_id: str, alles: bool = False) -> list[dict[str, Any]]:
+    """Haal de regels van een takenlijst op."""
+    status = ["needs_action", "completed"] if alles else ["needs_action"]
+    antwoord = await hass.services.async_call(
+        "todo", "get_items", {"status": status}, target={"entity_id": entity_id}, blocking=True, return_response=True
+    )
+    return antwoord[entity_id]["items"] if entity_id in antwoord else []
+
+
+async def todo(hass: HomeAssistant, actie: str, entity_id: str, **data: Any) -> None:
+    """Wijzig een takenlijst."""
+    await hass.services.async_call("todo", actie, data, target={"entity_id": entity_id}, blocking=True)
+
+
+def zoek_gerecht(gerechten: list[dict[str, Any]], naam: str) -> dict[str, Any]:
+    """Zoek op naam: eerst precies, dan een deel van de naam."""
+    q = naam.lower().strip()
+    precies = [g for g in gerechten if g["summary"].lower().strip() == q]
+    deel = [g for g in gerechten if q and (q in g["summary"].lower() or g["summary"].lower().strip() in q)]
+    gevonden = precies[:1] or deel
+    if len(gevonden) == 1:
+        return gevonden[0]
+    if gevonden:
+        raise ServiceValidationError("Meerdere gerechten passen: " + ", ".join(g["summary"] for g in gevonden))
+    raise ServiceValidationError(
+        "Gerecht niet gevonden. Beschikbaar: " + (", ".join(g["summary"] for g in gerechten) or "nog geen gerechten")
+    )
+
+
+async def gerecht_op_lijst(
+    hass: HomeAssistant,
+    gerecht: str,
+    personen: float | None = None,
+    overslaan: list[str] | None = None,
+    voorraad_meenemen: bool = False,
+) -> dict[str, Any]:
+    """Zet de ingrediënten van een gerecht op de boodschappenlijst."""
+    ids = _entry(hass).runtime_data.ids
+    g = zoek_gerecht(await lees_lijst(hass, ids["gerechten"], alles=True), gerecht)
+    weg = list(overslaan or [])
+    if not voorraad_meenemen:
+        for i in await lees_lijst(hass, ids["instellingen"], alles=True):
+            if i["summary"] == "Vaste voorraad":
+                weg += [r.strip() for r in (i.get("description") or "").splitlines() if r.strip()]
+    plan = maak_plan(await lees_lijst(hass, ids["lijst"]), g.get("description"), personen, weg)
+    for p in plan:
+        if not p["wijzig"]:
+            continue
+        if p["uid"]:
+            await todo(hass, "update_item", ids["lijst"], item=p["uid"], rename=p["tekst"])
+        else:
+            await todo(hass, "add_item", ids["lijst"], item=p["tekst"])
+    return {"gerecht": g["summary"], "op_de_lijst": [p["tekst"] for p in plan]}
+
+
+def start_timer(hass: HomeAssistant, naam: str, minuten: float) -> dict[str, Any]:
+    """Start een kooktimer."""
+    return {"gestart": naam, "nummer": _entry(hass).runtime_data.timers.start(naam, minuten)}
+
+
+async def _overnemen(hass: HomeAssistant, bronnen: dict[str, str]) -> dict[str, int]:
+    """Kopieer bestaande lijsten en een agenda. Wat er al staat, wordt overgeslagen."""
+    entry = _entry(hass)
+    ids, opslag = entry.runtime_data.ids, entry.runtime_data.opslag
+    uit: dict[str, int] = {}
+    for sleutel in LIJSTEN:
+        if not (bron := bronnen.get(sleutel)) or bron == ids[sleutel]:
+            continue
+        al = {i["summary"].lower().strip() for i in await lees_lijst(hass, ids[sleutel], alles=True)}
+        uit[sleutel] = 0
+        for i in await lees_lijst(hass, bron, alles=True):
+            if i["summary"].lower().strip() in al:
+                continue
+            extra = {"description": i["description"]} if i.get("description") else {}
+            if due := i.get("due"):
+                extra["due_datetime" if "T" in due else "due_date"] = due
+            await todo(hass, "add_item", ids[sleutel], item=i["summary"], **extra)
+            if i["status"] == "completed":
+                nieuw = (await lees_lijst(hass, ids[sleutel]))[-1]
+                await todo(hass, "update_item", ids[sleutel], item=nieuw["uid"], status="completed")
+            uit[sleutel] += 1
+    if (bron := bronnen.get("weekmenu")) and bron != ids["kalender"]:
+        nu = dt_util.now()
+        antwoord = await hass.services.async_call(
+            "calendar",
+            "get_events",
+            {"start_date_time": nu - dt.timedelta(days=60), "end_date_time": nu + dt.timedelta(days=365)},
+            target={"entity_id": bron},
+            blocking=True,
+            return_response=True,
+        )
+        al = {(r["naam"], r["start"]) for r in opslag.weekmenu}
+        uit["weekmenu"] = 0
+        for e in antwoord[bron]["events"]:
+            if (e["summary"], e["start"]) in al:
+                continue
+            soort = "date_time" if "T" in e["start"] else "date"
+            await hass.services.async_call(
+                "calendar",
+                "create_event",
+                {
+                    "summary": e["summary"],
+                    f"start_{soort}": e["start"],
+                    f"end_{soort}": e["end"],
+                    **({"description": e["description"]} if e.get("description") else {}),
+                },
+                target={"entity_id": ids["kalender"]},
+                blocking=True,
+            )
+            uit["weekmenu"] += 1
+    return uit
+
+
+@callback
+def registreer_acties(hass: HomeAssistant) -> None:
+    """Meld alle acties aan."""
+    nummer = probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=AANTAL_TIMERS))
+
+    async def _gerecht(call: ServiceCall) -> ServiceResponse:
+        return await gerecht_op_lijst(hass, **call.data)
+
+    async def _start(call: ServiceCall) -> ServiceResponse:
+        return start_timer(hass, call.data["naam"], call.data["minuten"])
+
+    async def _pauze(call: ServiceCall) -> None:
+        _entry(hass).runtime_data.timers.pauze(call.data["nummer"])
+
+    async def _stop(call: ServiceCall) -> None:
+        _entry(hass).runtime_data.timers.stop(call.data["nummer"])
+
+    async def _over(call: ServiceCall) -> ServiceResponse:
+        return await _overnemen(hass, dict(call.data))
+
+    async def _export(call: ServiceCall) -> ServiceResponse:
+        rijen = await lees_lijst(hass, _entry(hass).runtime_data.ids["gerechten"], alles=True)
+        return {"gerechten": [{"naam": g["summary"], "tekst": g.get("description") or ""} for g in rijen]}
+
+    async def _import(call: ServiceCall) -> ServiceResponse:
+        lijst = _entry(hass).runtime_data.ids["gerechten"]
+        al = {g["summary"].lower().strip() for g in await lees_lijst(hass, lijst, alles=True)}
+        nieuw = [g for g in call.data["gerechten"] if g["naam"].lower().strip() not in al]
+        for g in nieuw:
+            await todo(hass, "add_item", lijst, item=g["naam"], description=g["tekst"])
+        return {"toegevoegd": len(nieuw), "overgeslagen": len(call.data["gerechten"]) - len(nieuw)}
+
+    acties = {
+        "gerecht_op_lijst": (
+            _gerecht,
+            {
+                probatio.Required("gerecht"): cv.string,
+                probatio.Optional("personen"): probatio.All(probatio.Coerce(float), probatio.Range(min=1, max=50)),
+                probatio.Optional("overslaan"): probatio.All(cv.ensure_list, [cv.string]),
+                probatio.Optional("voorraad_meenemen"): cv.boolean,
+            },
+            SupportsResponse.OPTIONAL,
+        ),
+        "kooktimer_starten": (
+            _start,
+            {
+                probatio.Required("naam"): cv.string,
+                probatio.Required("minuten"): probatio.All(probatio.Coerce(float), probatio.Range(min=0.1, max=1440)),
+            },
+            SupportsResponse.OPTIONAL,
+        ),
+        "kooktimer_pauzeren": (_pauze, {probatio.Required("nummer"): nummer}, SupportsResponse.NONE),
+        "kooktimer_stoppen": (_stop, {probatio.Required("nummer"): nummer}, SupportsResponse.NONE),
+        "overnemen": (
+            _over,
+            {
+                **{probatio.Optional(k): cv.entity_domain("todo") for k in LIJSTEN},
+                probatio.Optional("weekmenu"): cv.entity_domain("calendar"),
+            },
+            SupportsResponse.OPTIONAL,
+        ),
+        "gerechten_exporteren": (_export, {}, SupportsResponse.ONLY),
+        "gerechten_importeren": (
+            _import,
+            {
+                probatio.Required("gerechten"): [
+                    {
+                        probatio.Required("naam"): probatio.All(cv.string, probatio.Length(min=1)),
+                        probatio.Required("tekst"): cv.string,
+                    }
+                ]
+            },
+            SupportsResponse.OPTIONAL,
+        ),
+    }
+    for naam, (functie, schema, antwoord) in acties.items():
+        hass.services.async_register(DOMAIN, naam, functie, probatio.Schema(schema), supports_response=antwoord)

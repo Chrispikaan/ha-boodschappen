@@ -1,0 +1,152 @@
+{
+  "title": "Boodschappen",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Boodschappen",
+        "data": {
+          "lijst": "Bestaande boodschappenlijst",
+          "aantal_bakjes": "Aantal bakjes",
+          "telefoons": "Herinnering bij de winkel op",
+          "zinnen": "Nederlandse zinnen voor Assist",
+          "zijbalk": "Boodschappen in de zijbalk"
+        },
+        "data_description": {
+          "lijst": "Laat leeg voor een nieuwe, eigen lijst.",
+          "telefoons": "Deze telefoons krijgen de lijst zodra ze een minuut in een zone zijn waarvan de naam met Winkel begint.",
+          "zinnen": "Bijvoorbeeld: wat eten we vandaag. Werkt zonder AI."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Boodschappen",
+        "data": {
+          "lijst": "Bestaande boodschappenlijst",
+          "aantal_bakjes": "Aantal bakjes",
+          "telefoons": "Herinnering bij de winkel op",
+          "zinnen": "Nederlandse zinnen voor Assist",
+          "zijbalk": "Boodschappen in de zijbalk"
+        },
+        "data_description": {
+          "lijst": "Laat leeg voor een nieuwe, eigen lijst.",
+          "telefoons": "Deze telefoons krijgen de lijst zodra ze een minuut in een zone zijn waarvan de naam met Winkel begint.",
+          "zinnen": "Bijvoorbeeld: wat eten we vandaag. Werkt zonder AI."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "kooktimer": {
+        "state": {
+          "idle": "Vrij",
+          "active": "Loopt",
+          "paused": "Pauze",
+          "finished": "Klaar"
+        }
+      }
+    }
+  },
+  "services": {
+    "gerecht_op_lijst": {
+      "name": "Gerecht op boodschappenlijst",
+      "description": "Zet de ingrediënten van een gerecht op de boodschappenlijst, omgerekend naar het aantal personen.",
+      "fields": {
+        "gerecht": {
+          "name": "Gerecht",
+          "description": "Naam uit de lijst Gerechten."
+        },
+        "personen": {
+          "name": "Personen",
+          "description": "Laat leeg voor het aantal uit het recept."
+        },
+        "overslaan": {
+          "name": "Overslaan",
+          "description": "Ingrediënten die niet op de lijst hoeven."
+        },
+        "voorraad_meenemen": {
+          "name": "Vaste voorraad meenemen",
+          "description": "Zet ook producten uit de vaste voorraad op de lijst."
+        }
+      }
+    },
+    "kooktimer_starten": {
+      "name": "Kooktimer starten",
+      "description": "Start een kooktimer met een naam.",
+      "fields": {
+        "naam": {
+          "name": "Naam",
+          "description": "Waar de timer voor is."
+        },
+        "minuten": {
+          "name": "Minuten",
+          "description": "Aantal minuten."
+        }
+      }
+    },
+    "kooktimer_pauzeren": {
+      "name": "Kooktimer pauzeren of hervatten",
+      "description": "Pauzeert een lopende timer, of gaat verder.",
+      "fields": {
+        "nummer": {
+          "name": "Nummer",
+          "description": "1 tot en met 5."
+        }
+      }
+    },
+    "kooktimer_stoppen": {
+      "name": "Kooktimer stoppen",
+      "description": "Stopt een timer of bevestigt een afgelopen timer.",
+      "fields": {
+        "nummer": {
+          "name": "Nummer",
+          "description": "1 tot en met 5."
+        }
+      }
+    },
+    "overnemen": {
+      "name": "Bestaande lijsten overnemen",
+      "description": "Kopieert bestaande lijsten en een agenda naar Boodschappen. Het origineel blijft staan en wat er al is, wordt overgeslagen.",
+      "fields": {
+        "lijst": {
+          "name": "Boodschappenlijst",
+          "description": "Lijst om te kopiëren."
+        },
+        "gerechten": {
+          "name": "Gerechten",
+          "description": "Lijst om te kopiëren."
+        },
+        "bakjes": {
+          "name": "Bakjes",
+          "description": "Lijst om te kopiëren."
+        },
+        "instellingen": {
+          "name": "Instellingen",
+          "description": "Lijst met vaste voorraad, looproute en aankopen."
+        },
+        "weekmenu": {
+          "name": "Weekmenu",
+          "description": "Agenda om te kopiëren."
+        }
+      }
+    },
+    "gerechten_exporteren": {
+      "name": "Gerechten exporteren",
+      "description": "Geeft alle gerechten terug, om op een andere server te importeren.",
+      "fields": {}
+    },
+    "gerechten_importeren": {
+      "name": "Gerechten importeren",
+      "description": "Voegt geëxporteerde gerechten toe. Gerechten met een naam die al bestaat, worden overgeslagen.",
+      "fields": {
+        "gerechten": {
+          "name": "Gerechten",
+          "description": "De regels onder gerechten uit het resultaat van exporteren."
+        }
+      }
+    }
+  }
+}
