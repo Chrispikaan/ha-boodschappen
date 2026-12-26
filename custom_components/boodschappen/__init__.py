@@ -34,6 +34,7 @@ from .const import (
     STANDAARD_BAKJES,
 )
 from .opslag import Opslag
+from .productnamen import Productnamen
 from .timers import Kooktimers
 from .winkel import volg_telefoons
 from .zinnen import registreer_zinnen
@@ -52,6 +53,7 @@ class Gegevens:
     opslag: Opslag
     timers: Kooktimers
     ids: dict[str, str]
+    producten: Productnamen
 
 
 type BoodschappenConfigEntry = ConfigEntry[Gegevens]
@@ -78,7 +80,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoodschappenConfigEntry)
     opslag = Opslag(hass)
     await opslag.laden()
     timers = Kooktimers(hass, opslag)
-    entry.runtime_data = Gegevens(opslag, timers, {})
+    entry.runtime_data = Gegevens(
+        opslag, timers, {}, await hass.async_add_executor_job(Productnamen, MAP / "producten.js")
+    )
 
     register = er.async_get(hass)
     if entry.options.get(CONF_LIJST) and (
@@ -89,10 +93,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoodschappenConfigEntry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.runtime_data.ids.update(_zoek_ids(hass, entry))
 
-    # Het weekmenu standaard delen met Assist; daarna geldt wat de gebruiker zelf instelt.
-    if not opslag.gedeeld:
-        async_expose_entity(hass, "conversation", entry.runtime_data.ids["kalender"], True)
-        opslag.gedeeld = True
+    # Eén keer delen met Assist, ook als Home Assistant nieuwe entiteiten niet vanzelf deelt.
+    # Daarna geldt wat de gebruiker zelf instelt.
+    ids = entry.runtime_data.ids
+    delen = {k: ids[k] for k in ("gerechten", "bakjes", "kalender")}
+    if not entry.options.get(CONF_LIJST):
+        delen["lijst"] = ids["lijst"]
+    if nieuw := delen.keys() - set(opslag.gedeeld):
+        for sleutel in nieuw:
+            async_expose_entity(hass, "conversation", delen[sleutel], True)
+        opslag.gedeeld = sorted({*opslag.gedeeld, *nieuw})
         opslag.bewaar()
 
     timers.hervat()

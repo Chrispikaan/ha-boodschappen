@@ -18,7 +18,8 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
 from .const import AANTAL_TIMERS, DOMAIN, LIJSTEN
-from .recepten import maak_plan
+from .productnamen import Productnamen, hoeveelheid
+from .recepten import maak_plan, splits
 
 
 def _entry(hass: HomeAssistant):
@@ -90,6 +91,12 @@ def _regels(teksten: list[str]) -> list[str]:
     return [t for t in schoon if t]
 
 
+def _ingredient(regel: str, producten: Productnamen) -> str:
+    """Zet een regel uit een recept om naar iets waarmee de lijst kan rekenen."""
+    voor, naam = splits(hoeveelheid(regel))
+    return voor + producten.herken(naam)
+
+
 async def maak_gerecht(
     hass: HomeAssistant,
     naam: str,
@@ -99,9 +106,11 @@ async def maak_gerecht(
     timers: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Sla een nieuw gerecht op, in dezelfde vorm als de kaart."""
-    lijst = _entry(hass).runtime_data.ids["gerechten"]
+    gegevens = _entry(hass).runtime_data
+    lijst = gegevens.ids["gerechten"]
     naam = " ".join(naam.split())
-    ingredienten, stappen = _regels(ingredienten), _regels(bereiding or [])
+    ingredienten = [_ingredient(r, gegevens.producten) for r in _regels(ingredienten)]
+    stappen = _regels(bereiding or [])
     if not naam or not ingredienten:
         raise ServiceValidationError("Een gerecht heeft een naam en minstens één ingrediënt nodig")
     if any(g["summary"].lower().strip() == naam.lower() for g in await lees_lijst(hass, lijst, alles=True)):
@@ -116,7 +125,7 @@ async def maak_gerecht(
     return {
         "opgeslagen": naam,
         "personen": personen,
-        "ingredienten": len(ingredienten),
+        "ingredienten": ingredienten,
         "stappen": len(stappen),
         "timers": len(wekkers),
     }

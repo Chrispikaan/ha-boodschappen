@@ -16,14 +16,15 @@ class Opslag:
         self.lijsten: dict[str, list[dict[str, Any]]] = {}
         self.weekmenu: list[dict[str, Any]] = []
         self.timers: list[dict[str, Any]] = []
-        self.gedeeld = False  # is het weekmenu al één keer met Assist gedeeld?
+        self.gedeeld: list[str] = []  # wat al één keer met Assist is gedeeld
 
     async def laden(self) -> None:
         data = await self._store.async_load() or {}
         self.lijsten = {k: data.get("lijsten", {}).get(k, []) for k in LIJSTEN}
         self.weekmenu = data.get("weekmenu", [])
         self.timers = data.get("timers", [])
-        self.gedeeld = data.get("gedeeld", False)
+        gedeeld = data.get("gedeeld") or []
+        self.gedeeld = ["kalender"] if gedeeld is True else gedeeld  # tot en met 1.0.4 alleen het weekmenu
 
     def _data(self) -> dict[str, Any]:
         return {

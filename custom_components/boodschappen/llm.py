@@ -83,7 +83,7 @@ class NieuwGerechtTool(_Hulpmiddel):
                     "Eén product per regel, hoeveelheid voorop, bijvoorbeeld '500 g rundergehakt', '2 uien', "
                     "'3 tenen knoflook', '2 el olijfolie', '1 blik tomatenblokjes' of alleen 'geraspte kaas'. Gebruik "
                     "Nederlandse productnamen zoals in de supermarkt, groente en fruit in het meervoud: uien, tomaten, "
-                    "eieren, limoenen. Schrijf 0,5 in plaats van 1/2 en reken cups en ounces om. Tel hetzelfde product "
+                    "eieren, limoenen. Schrijf 0,5 in plaats van 1/2, neem bij 250-300 g het hoogste getal en reken cups en ounces om. Tel hetzelfde product "
                     "bij elkaar op. Laat merknamen, uitleg tussen haakjes, water, zout en peper weg."
                 ),
             ): [cv.string],

@@ -41,6 +41,14 @@ def ontleed(tekst: str) -> Product:
     return Product(n, e, m[3].strip())
 
 
+def splits(regel: str) -> tuple[str, str]:
+    """Knip een regel in de hoeveelheid zoals die er staat en de naam."""
+    regel = regel.strip()
+    if m := REGEL.match(regel):
+        return regel[: m.start(3)], m[3]
+    return "", regel
+
+
 def schrijf(p: Product) -> str:
     """Maak er weer een nette regel van, afgerond op iets wat je kunt kopen."""
     if p.n is None:
