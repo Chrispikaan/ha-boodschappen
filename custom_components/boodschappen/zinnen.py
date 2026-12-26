@@ -5,7 +5,11 @@ import datetime as dt
 import re
 from typing import Any
 
-from homeassistant.components.conversation import ConversationInput
+from homeassistant.components.conversation import (
+    HOME_ASSISTANT_AGENT,
+    ConversationInput,
+    async_converse,
+)
 from homeassistant.components.conversation.agent_manager import get_agent_manager
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -221,6 +225,28 @@ def _timers(hass: HomeAssistant) -> str:
     return ", ".join(delen) + "." if delen else "Er lopen geen kooktimers."
 
 
+def _is_recept(zin: str) -> bool:
+    """Een geplakt recept kan toevallig eindigen op 'toevoegen', maar is geen product voor op de lijst."""
+    return len(zin) > 150 or re.search(r"\brecept\b", zin, re.IGNORECASE) is not None
+
+
+async def _vraag_ai(hass: HomeAssistant, invoer: ConversationInput) -> str:
+    """Geef de tekst door aan de AI-assistent van dit gesprek, als die er is."""
+    if invoer.agent_id in (None, HOME_ASSISTANT_AGENT):
+        return "Van een recept een gerecht maken kan alleen met een AI-assistent, bijvoorbeeld Claude."
+    uitkomst = await async_converse(
+        hass,
+        invoer.text,
+        None,  # een eigen gesprek, want het huidige is nog bezig met deze zin
+        invoer.context,
+        language=invoer.language,
+        agent_id=invoer.agent_id,
+        device_id=invoer.device_id,
+        satellite_id=invoer.satellite_id,
+    )
+    return uitkomst.response.speech.get("plain", {}).get("speech", "")
+
+
 async def _antwoord(hass: HomeAssistant, soort: str, zin: str, s: dict[str, str]) -> str | None:
     if soort in ("vandaag", "morgen", "week"):
         return await _menu(hass, soort)
@@ -262,6 +288,8 @@ def registreer_zinnen(hass: HomeAssistant) -> CALLBACK_TYPE:
 
     def _maak(soort: str) -> Callable[[ConversationInput, Any], Awaitable[str | None]]:
         async def _zin(invoer: ConversationInput, resultaat: Any) -> str | None:
+            if soort in ("erbij", "eraf", "gerecht") and _is_recept(invoer.text):
+                return await _vraag_ai(hass, invoer)
             slots = {k: str(e.value).strip() for k, e in resultaat.entities.items()}
             try:
                 return await _antwoord(hass, soort, invoer.text, slots)

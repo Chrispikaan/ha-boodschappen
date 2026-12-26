@@ -1,6 +1,7 @@
 """Acties (services) van de integratie."""
 
 import datetime as dt
+import re
 from typing import Any
 
 import probatio
@@ -81,6 +82,44 @@ async def gerecht_op_lijst(
         else:
             await todo(hass, "add_item", ids["lijst"], item=p["tekst"])
     return {"gerecht": g["summary"], "op_de_lijst": [p["tekst"] for p in plan]}
+
+
+def _regels(teksten: list[str]) -> list[str]:
+    """Eén nette regel per tekst, zonder opsommingsteken of nummer van een stap."""
+    schoon = (re.sub(r"^\s*(?:[-*•]\s*|\d+[.)]\s+)", "", re.sub(r"\s+", " ", t)).strip() for t in teksten)
+    return [t for t in schoon if t]
+
+
+async def maak_gerecht(
+    hass: HomeAssistant,
+    naam: str,
+    personen: int,
+    ingredienten: list[str],
+    bereiding: list[str] | None = None,
+    timers: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Sla een nieuw gerecht op, in dezelfde vorm als de kaart."""
+    lijst = _entry(hass).runtime_data.ids["gerechten"]
+    naam = " ".join(naam.split())
+    ingredienten, stappen = _regels(ingredienten), _regels(bereiding or [])
+    if not naam or not ingredienten:
+        raise ServiceValidationError("Een gerecht heeft een naam en minstens één ingrediënt nodig")
+    if any(g["summary"].lower().strip() == naam.lower() for g in await lees_lijst(hass, lijst, alles=True)):
+        raise ServiceValidationError(f"Er is al een gerecht met de naam {naam}")
+    wekkers = {" ".join(t["naam"].replace(":", " ").split()): t["minuten"] for t in timers or []}
+    tekst = f"{personen} personen\n" + "\n".join(ingredienten)
+    if stappen:
+        tekst += "\n\nBereiding:\n" + "\n".join(stappen)
+    if wekkers:
+        tekst += "\n\nTimers:\n" + "\n".join(f"{n}: {f'{m:g}'.replace('.', ',')} min" for n, m in wekkers.items())
+    await todo(hass, "add_item", lijst, item=naam, description=tekst)
+    return {
+        "opgeslagen": naam,
+        "personen": personen,
+        "ingredienten": len(ingredienten),
+        "stappen": len(stappen),
+        "timers": len(wekkers),
+    }
 
 
 def start_timer(hass: HomeAssistant, naam: str, minuten: float) -> dict[str, Any]:
