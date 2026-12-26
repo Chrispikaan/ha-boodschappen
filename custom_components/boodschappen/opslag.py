@@ -1,11 +1,13 @@
 """Opslag van lijsten, weekmenu en kooktimers in één bestand (.storage/boodschappen.data)."""
 
 from typing import Any
+from uuid import uuid4
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, LIJSTEN
+from .voorbeeld import NAAM, TEKST
 
 
 class Opslag:
@@ -19,12 +21,16 @@ class Opslag:
         self.gedeeld: list[str] = []  # wat al één keer met Assist is gedeeld
 
     async def laden(self) -> None:
-        data = await self._store.async_load() or {}
+        bewaard = await self._store.async_load()
+        data = bewaard or {}
         self.lijsten = {k: data.get("lijsten", {}).get(k, []) for k in LIJSTEN}
         self.weekmenu = data.get("weekmenu", [])
         self.timers = data.get("timers", [])
         gedeeld = data.get("gedeeld") or []
         self.gedeeld = ["kalender"] if gedeeld is True else gedeeld  # tot en met 1.0.4 alleen het weekmenu
+        if bewaard is None:  # eerste installatie; wie het voorbeeld verwijdert, krijgt het niet terug
+            self.lijsten["gerechten"].append({"uid": uuid4().hex, "naam": NAAM, "af": False, "tekst": TEKST, "due": None})
+            await self.bewaar_nu()
 
     def _data(self) -> dict[str, Any]:
         return {
