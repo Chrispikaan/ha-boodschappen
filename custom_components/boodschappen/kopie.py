@@ -189,7 +189,7 @@ def _pak_uit(folder: Path, ruw: bytes) -> Any:
                 continue
             try:
                 klein = fotos.maak_klein(zak.read(i))
-            except (OSError, ValueError, SyntaxError):
+            except fotos.FOUTEN:
                 continue
             folder.mkdir(exist_ok=True)
             (folder / naam).write_bytes(klein)

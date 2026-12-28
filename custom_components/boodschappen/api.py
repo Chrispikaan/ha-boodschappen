@@ -73,19 +73,15 @@ async def laatst_gegeten(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, 
     "gerecht_info",
     {
         probatio.Required("uid"): str,
-        probatio.Optional("sterren"): probatio.All(probatio.Coerce(int), probatio.Range(min=0, max=5)),
-        probatio.Optional("foto"): probatio.Any(None, probatio.Match(FOTO)),
+        probatio.Required("foto"): probatio.Any(None, probatio.Match(FOTO)),
     },
 )
 async def gerecht_info(hass: HomeAssistant, msg: dict[str, Any]) -> None:
-    """Zet sterren of een foto bij een gerecht."""
+    """Zet een foto bij een gerecht of haal die weg."""
     opslag = _entry(hass).runtime_data.opslag
     for g in opslag.lijsten["gerechten"]:
         if g["uid"] == msg["uid"]:
-            velden = {"Sterren": str(msg["sterren"]) if msg["sterren"] else None} if "sterren" in msg else {}
-            if "foto" in msg:
-                velden["Foto"] = msg["foto"]
-            g["tekst"] = zet_info(g.get("tekst"), **velden)
+            g["tekst"] = zet_info(g.get("tekst"), Foto=msg["foto"])
             opslag.bewaar()
             opslag.meld("gerechten")
             return

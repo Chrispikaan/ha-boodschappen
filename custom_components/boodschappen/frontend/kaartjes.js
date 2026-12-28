@@ -1,5 +1,5 @@
 /* Losse kaarten voor op een eigen dashboard */
-const { FAV, alles: alleProducten, esc, hoofd, netjes, ontleed, zelfde, herken, schotel, leesBakje, leesGerecht, vaakGekocht, fotoUrl, sterren, plat, PLEK, vandaag, iso, laadInfo, laadProducten, toon, inKiezer } = await import(`./kaart.js${new URL(import.meta.url).search}`);
+const { FAV, alles: alleProducten, esc, hoofd, netjes, ontleed, zelfde, herken, schotel, leesBakje, leesGerecht, vaakGekocht, fotoUrl, plat, PLEK, vandaag, iso, laadInfo, laadProducten, toon, inKiezer } = await import(`./kaart.js${new URL(import.meta.url).search}`);
 
 const CSS = `
 :host{display:block}:host([hidden]){display:none}
@@ -21,7 +21,6 @@ button:focus-visible{outline:2px solid var(--primary-color);outline-offset:-2px;
 .kn.hoofd{background:var(--primary-color);color:var(--text-primary-color,#fff)}.kn.zeker{background:var(--error-color,#db4437);color:#fff}.kn:disabled{opacity:.5;cursor:default}
 .banner{display:block;width:100%;height:130px;padding:0}.banner img{display:block;width:100%;height:100%;object-fit:cover}
 .tx.groot b{font-size:16px;white-space:normal;line-height:22px}.tx.groot span{white-space:normal}
-.ster{color:#f5a623}
 `;
 const aantalTekst = (n, een, meer) => `${n} ${n === 1 ? een : meer}`;
 
@@ -245,11 +244,11 @@ class IdeeKaart extends Kaartje {
   _mogelijk() {
     const uit = this.c.uit, m = new Map(), dagen = (n) => { const d = this.laatst?.[n.toLowerCase().trim()]; return d ? Math.round((vandaag() - new Date(`${d}T00:00`)) / 864e5) : 60; };
     if (uit !== "gerechten") bakjes().forEach((b) => { const k = b.naam.toLowerCase().trim(); if (!m.has(k)) m.set(k, { naam: b.naam, bak: b, gewicht: b.rest <= 14 ? 6 : 3 }); });
-    if (uit !== "bakjes") this._van("gerechten").forEach((x) => { const k = x.summary.toLowerCase().trim(); if (!m.has(k)) { const s = leesGerecht(x).info.sterren || 3, d = dagen(x.summary); m.set(k, { naam: x.summary, gewicht: s * Math.min(3, 0.3 + d / 20), kort: d < 7 }); } });
+    if (uit !== "bakjes") this._van("gerechten").forEach((x) => { const k = x.summary.toLowerCase().trim(); if (!m.has(k)) { const d = dagen(x.summary); m.set(k, { naam: x.summary, gewicht: 3 * Math.min(3, 0.3 + d / 20), kort: d < 7 }); } });
     const gepland = menu().map((e) => e.naam.toLowerCase().trim()), l = [...m.values()].filter((x) => !gepland.includes(x.naam.toLowerCase().trim())), ver = l.filter((x) => !x.kort);
     return ver.length ? ver : l;
   }
-  _kies() { // beter beoordeeld en langer geleden geeft meer kans
+  _kies() { // langer geleden geeft meer kans
     let l = this._mogelijk(); this.gehad ||= [];
     if (l.every((x) => this.gehad.includes(x.naam))) this.gehad = this.keus && l.length > 1 ? [this.keus] : [];
     l = l.filter((x) => !this.gehad.includes(x.naam)); let r = Math.random() * l.reduce((a, x) => a + x.gewicht, 0);
@@ -260,8 +259,8 @@ class IdeeKaart extends Kaartje {
     if (this.laatst === undefined) { this.laatst = null; this._h.callWS({ type: "boodschappen/laatst_gegeten" }).then((l) => { this.laatst = l; this._teken(); }).catch(() => {}); }
     const l = this._mogelijk(), x = l.find((y) => y.naam === this.keus) || this._kies(), basis = { icoon: "mdi:lightbulb-on-outline", kleur: "var(--amber-color,#ffc107)" };
     if (!x) return { ...basis, leeg: true, naam: "Wat eten we?", sub: this.c.uit === "bakjes" ? "Er is geen maaltijd over om te kiezen" : "Voeg gerechten toe voor een idee" };
-    const g = gerecht(x.naam), n = g?.info.sterren;
-    return { ...basis, groot: true, naam: x.naam, sub: `Idee${x.bak ? `: nog in bakje ${x.bak.nr}, ${x.bak.plek}` : " uit je gerechten"}${n ? `  ${sterren(n)}` : ""}`, foto: this.c.foto && fotoUrl(g?.info.foto), doel: x.bak ? "bakjes" : g && `gerechten/open/${encodeURIComponent(g.uid)}`,
+    const g = gerecht(x.naam);
+    return { ...basis, groot: true, naam: x.naam, sub: `Idee${x.bak ? `: nog in bakje ${x.bak.nr}, ${x.bak.plek}` : " uit je gerechten"}`, foto: this.c.foto && fotoUrl(g?.info.foto), doel: x.bak ? "bakjes" : g && `gerechten/open/${encodeURIComponent(g.uid)}`,
       knoppen: [l.length > 1 ? '<button class="kn" data-a="anders">Iets anders</button>' : "", ...this._dagen().map((d, i) => `<button class="kn ${i ? "" : "hoofd"}" data-a="plan" data-v="${iso(plus(d))}">${hoofd(dagNaam(d))}</button>`)] };
   }
   _k_anders() { this._kies(); this._teken(); }

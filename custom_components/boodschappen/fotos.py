@@ -21,6 +21,7 @@ IN_TEKST = re.compile(r"\b[0-9a-f]{32}\.jpg\b")
 MAX_BYTES = 15_000_000
 MAX_PIXELS = 60_000_000
 ZIJDE = 1200
+FOUTEN = (OSError, ValueError, SyntaxError, Image.DecompressionBombError)
 
 
 def map_van(hass: HomeAssistant) -> Path:
@@ -42,7 +43,7 @@ def maak_klein(ruw: bytes) -> bytes:
     return uit.getvalue()
 
 
-def _schrijf(folder: Path, ruw: bytes) -> str:
+def bewaar(folder: Path, ruw: bytes) -> str:
     klein = maak_klein(ruw)
     folder.mkdir(exist_ok=True)
     naam = f"{secrets.token_hex(16)}.jpg"
@@ -62,8 +63,8 @@ class FotoUpload(HomeAssistantView):
         request._client_max_size = MAX_BYTES  # noqa: SLF001
         ruw = await request.read()
         try:
-            naam = await hass.async_add_executor_job(_schrijf, map_van(hass), ruw)
-        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            naam = await hass.async_add_executor_job(bewaar, map_van(hass), ruw)
+        except FOUTEN:
             return self.json_message("Dit bestand is geen foto die gebruikt kan worden", 400)
         return self.json({"naam": naam})
 

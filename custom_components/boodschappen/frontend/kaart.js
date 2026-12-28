@@ -65,7 +65,6 @@ const schotel = (n) => (SCHOTEL.find((x) => x[0].test(n)) || [0, "🍽️"])[1];
 
 /* eigen foto bij een gerecht; de naam komt van de integratie */
 const fotoUrl = (naam) => (/^[0-9a-f]{32}\.jpg$/.test(naam || "") ? `/api/boodschappen/foto/${naam}` : null);
-const sterren = (n) => (n > 0 ? "★".repeat(n) + "☆".repeat(5 - n) : "");
 /* gerecht uit de takenlijst: personen, ingrediënten, bereiding, timers en info */
 function leesGerecht(g) {
   const d = { ingr: [], stappen: [], timers: [], info: {} }; let deel = "ingr", basis = 4;
@@ -77,7 +76,7 @@ function leesGerecht(g) {
     else if (/^info:?$/i.test(r)) deel = "info";
     else if (deel === "stappen") d.stappen.push(r.replace(/^\d+[.)]\s+/, ""));
     else if (deel === "timers") { const t = r.match(/^(.+): *([0-9]+(?:[.,][0-9]+)?) *min/i); if (t) d.timers.push({ naam: t[1].trim(), min: parseFloat(t[2].replace(",", ".")) }); }
-    else if (deel === "info") { const t = r.match(/^(Foto|Sterren|Gegeten|Bron): *(.+)$/); if (t) d.info[t[1].toLowerCase()] = t[1] === "Sterren" ? Math.min(5, Math.max(0, parseInt(t[2]) || 0)) : t[2]; }
+    else if (deel === "info") { const t = r.match(/^(Foto|Gegeten|Bron): *(.+)$/); if (t) d.info[t[1].toLowerCase()] = t[2]; }
     else d.ingr.push(r);
   });
   return { basis, ...d };
@@ -512,7 +511,7 @@ class BoodschappenCard extends HTMLElement {
   _tekenGerecht() {
     const g = this.g, sc = this.$(".ingr")?.scrollTop || 0;
     const hoev = (t) => { const p = ontleed(t); return [hoeveel(p.n == null ? null : (p.n * g.pers) / g.basis, p.e), p.naam]; };
-    const kop = `<div class="kop"><span>${schotel(g.naam)} ${esc(g.naam)}</span><button data-a="bewerk" aria-label="Gerecht bewerken"><ha-icon icon="mdi:pencil"></ha-icon></button><button data-a="sluit" aria-label="Sluiten"><ha-icon icon="mdi:close"></ha-icon></button></div>
+    const kop = `<div class="kop"><span>${schotel(g.naam)} ${esc(g.naam)}</span><button data-a="gexport" aria-label="Gerecht exporteren"><ha-icon icon="mdi:export-variant"></ha-icon></button><button data-a="bewerk" aria-label="Gerecht bewerken"><ha-icon icon="mdi:pencil"></ha-icon></button><button data-a="sluit" aria-label="Sluiten"><ha-icon icon="mdi:close"></ha-icon></button></div>
       <div class="seg"><button data-a="gtab" data-v="lijst" class="${g.tab === "lijst" ? "aan" : ""}">Boodschappen</button><button data-a="gtab" data-v="koken" class="${g.tab === "koken" ? "aan" : ""}">Koken</button></div>`;
     const pers = `<div class="pers"><span>Aantal personen</span><div class="stap"><button data-a="pers" data-v="-1" aria-label="Minder personen">−</button><output>${g.pers}</output><button data-a="pers" data-v="1" aria-label="Meer personen">+</button></div></div>`;
     if (g.tab === "koken") {
@@ -794,7 +793,7 @@ class KookwekkerCard extends KooktimersCard {
 }
 if (!customElements.get("kooktimers-card")) customElements.define("kooktimers-card", KooktimersCard);
 if (!customElements.get("kookwekker-card")) customElements.define("kookwekker-card", KookwekkerCard);
-const HULP = { esc, hoofd, netjes, ontleed, hoeveel, zelfde, herken, schotel, leesBakje, leesGerecht, vaakGekocht, fotoUrl, sterren, timers, timerRij, PLEK, vandaag, iso, kort, OVERIG, plat, afd: () => AFD, alles: () => ALLES };
+const HULP = { esc, hoofd, netjes, ontleed, hoeveel, zelfde, herken, schotel, leesBakje, leesGerecht, vaakGekocht, fotoUrl, timers, timerRij, PLEK, vandaag, iso, kort, OVERIG, plat, afd: () => AFD, alles: () => ALLES };
 const metDeel2 = () => {
   if (!window.BOODSCHAPPEN_DEEL2 || !window.BOODSCHAPPEN_DEEL3 || customElements.get("boodschappen-card")) return;
   window.BOODSCHAPPEN_DEEL2(BoodschappenCard, HULP);
@@ -809,5 +808,5 @@ if (!window.customCards.some((c) => c.type === "boodschappen-card")) window.cust
     // Home Assistant stelt deze kaart voor als je een kooktimer-entiteit kiest
     getEntitySuggestion: (h, id) => h.entities?.[id]?.platform === "boodschappen" && id.startsWith("sensor.") ? { config: { type: "custom:kooktimers-card", ...KooktimersCard.getStubConfig() } } : null },
   { type: "kookwekker-card", name: "Boodschappen: snelle kookwekker", preview: true, description: "Knoppen om met één tik een kookwekker te starten, ook met een eigen naam" });
-export { FAV, esc, hoofd, netjes, ontleed, zelfde, herken, schotel, leesBakje, leesGerecht, vaakGekocht, fotoUrl, sterren, plat, PLEK, vandaag, iso, laadInfo, laadProducten, toon, inKiezer };
+export { FAV, esc, hoofd, netjes, ontleed, zelfde, herken, schotel, leesBakje, leesGerecht, vaakGekocht, fotoUrl, plat, PLEK, vandaag, iso, laadInfo, laadProducten, toon, inKiezer };
 export const alles = () => ALLES;

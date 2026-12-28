@@ -84,11 +84,11 @@ def lees_recept(tekst: str | None) -> tuple[int, list[str]]:
 
 
 INFO = re.compile(r"^\s*Info:?\s*$", re.IGNORECASE | re.MULTILINE)
-INFO_VELDEN = ("Foto", "Sterren", "Gegeten", "Bron")
+INFO_VELDEN = ("Foto", "Gegeten", "Bron")
 
 
 def lees_info(tekst: str | None) -> dict[str, str]:
-    """Wat er onder 'Info:' staat: foto, sterren, laatst gegeten en bron."""
+    """Wat er onder 'Info:' staat: foto, laatst gegeten en bron."""
     delen = INFO.split(tekst or "", maxsplit=1)
     paren = (r.split(":", 1) for r in (delen[1] if len(delen) > 1 else "").splitlines() if ":" in r)
     return {k.strip(): v.strip() for k, v in paren if k.strip() in INFO_VELDEN and v.strip()}

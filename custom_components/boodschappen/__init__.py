@@ -42,6 +42,7 @@ from .meldingen import start as start_meldingen
 from .opslag import Opslag
 from .productnamen import Productnamen
 from .timers import Kooktimers
+from .uitwisselen import GerechtDownload, GerechtImport
 from .winkel import volg_telefoons
 from .zinnen import registreer_zinnen
 
@@ -80,7 +81,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, ws_info)
     registreer_acties(hass)
     registreer_api(hass)
-    for scherm in (FotoUpload, FotoTonen, KopieBestand):
+    for scherm in (FotoUpload, FotoTonen, KopieBestand, GerechtDownload, GerechtImport):
         hass.http.register_view(scherm)
     return True
 

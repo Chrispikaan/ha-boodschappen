@@ -56,11 +56,11 @@ def test_herhaal():
 
 def test_info():
     recept = "4 personen\n2 uien\n\nBereiding:\nBak.\n\nTimers:\nBak: 5 min"
-    t = recepten.zet_info(recept, Sterren="4")
+    t = recepten.zet_info(recept + "\n\nInfo:\nSterren: 4", Foto="x.jpg")
     t = recepten.zet_info(t, Gegeten="2026-12-28", Bron="https://a.nl/x:y")
-    assert recepten.lees_info(t) == {"Sterren": "4", "Gegeten": "2026-12-28", "Bron": "https://a.nl/x:y"}
+    assert recepten.lees_info(t) == {"Foto": "x.jpg", "Gegeten": "2026-12-28", "Bron": "https://a.nl/x:y"}
     assert recepten.lees_recept(t) == (4, ["2 uien"])
-    assert recepten.zet_info(t, Sterren=None, Gegeten=None, Bron=None) == recept
+    assert recepten.zet_info(t, Foto=None, Gegeten=None, Bron=None) == recept
     assert recepten.lees_recept("4 personen\n2 uien\n\nInfo:\nSterren: 3") == (4, ["2 uien"])
 
 

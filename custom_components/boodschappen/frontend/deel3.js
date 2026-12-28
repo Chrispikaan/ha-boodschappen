@@ -1,6 +1,6 @@
-/* Boodschappen-kaart deel 3: stap voor stap koken, klaar met koken, foto's en sterren, recept van een link, terugkerende boodschappen en reservekopie */
+/* Boodschappen-kaart deel 3: stap voor stap koken, klaar met koken, foto's, gerechten uitwisselen, recept van een link, terugkerende boodschappen en reservekopie */
 window.BOODSCHAPPEN_DEEL3 = (Card, H) => {
-const { esc, hoofd, netjes, ontleed, hoeveel, zelfde, herken, schotel, fotoUrl, sterren, timers, timerRij, PLEK, vandaag, iso } = H;
+const { esc, hoofd, netjes, ontleed, hoeveel, zelfde, herken, schotel, fotoUrl, timers, timerRij, PLEK, vandaag, iso } = H;
 const KOP = (t) => `<div class="kop"><span>${t}</span><button data-a="sluit" aria-label="Sluiten"><ha-icon icon="mdi:close"></ha-icon></button></div>`;
 const vanIso = (s) => { const [j, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(j, m - 1, d); };
 const geleden = (s) => {
@@ -52,14 +52,11 @@ Card.extraCss += `
 .gerecht.foto{padding:0;overflow:hidden;justify-content:flex-start;gap:0}
 .gerecht img{display:block;width:100%;height:104px;object-fit:cover}.wide .gerecht img{height:140px}
 .gerecht.foto>span:last-child{padding:10px 14px 12px}
-.ster{color:#f5a623;letter-spacing:1px}
-.gerecht .ster{display:block;font-size:14px;margin-top:4px;font-weight:400}
 .sorteer{position:static;padding-bottom:12px}
 .onder{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:22px}
 .infovak{display:grid;gap:8px}.infovak img{display:block;width:100%;max-height:240px;object-fit:cover;border-radius:16px}
 .ibalk{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:14px;color:var(--secondary-text-color)}
-.ibalk .klein{margin-left:auto;background:var(--primary-background-color)}.ibalk a{color:var(--primary-color);padding:10px 0}
-.sters{display:flex}.sters button{width:44px;height:44px;font-size:28px;line-height:1;color:var(--rand)}.sters button.aan{color:#f5a623}
+.ibalk .klein{background:var(--primary-background-color)}.ibalk a{color:var(--primary-color);padding:10px 0}
 .kook{position:absolute;inset:0;z-index:6;background:var(--card-background-color);display:flex;flex-direction:column;padding:12px 16px calc(16px + env(safe-area-inset-bottom));gap:12px}
 .kook .kop{font-size:17px}.kook .kop small{font-weight:400;color:var(--secondary-text-color);display:block;font-size:14px}
 .kook .vgk{height:6px;border-radius:3px;background:var(--rand);overflow:hidden;flex:none}.kook .vgk i{display:block;height:100%;background:var(--accent);transition:width .3s}
@@ -94,48 +91,46 @@ Object.assign(Card.prototype, {
     }
   },
 
-  /* ---------- gerechten: foto, sterren en sorteren ---------- */
+  /* ---------- gerechten: foto en sorteren ---------- */
   _a_tab(v) { basis.tab.call(this, v); if (v === "gerechten") this._laadLaatst(); },
   async _laadLaatst() {
     try { this.laatst = await this._h.callWS({ type: "boodschappen/laatst_gegeten" }); if (this.tab === "gerechten") this._tekenGerechten(); } catch { /* sorteren kan ook zonder */ }
   },
-  _sorteer() { if (!this._srt) { try { this._srt = localStorage.getItem("boodschappen-sorteer"); } catch { /* mag niet van de browser */ } } return this._srt || "az"; },
+  _sorteer() { if (!this._srt) { try { this._srt = localStorage.getItem("boodschappen-sorteer"); } catch { /* mag niet van de browser */ } } return this._srt === "lang" ? "lang" : "az"; },
   _a_sorteer(v) { this._srt = v; try { localStorage.setItem("boodschappen-sorteer", v); } catch { /* dan alleen voor nu */ } this._tekenGerechten(); this.$(".gerechten").closest(".scroll").scrollTop = 0; },
   _tekenGerechten() {
     const s = this._sorteer(), laatst = (g) => (this.laatst || {})[g.summary.toLowerCase().trim()] || "";
-    const l = (this.ger || []).map((g) => ({ g, r: this._lees(g) })).sort((a, b) => (s === "beste" ? (b.r.info.sterren || 0) - (a.r.info.sterren || 0) : s === "lang" ? (laatst(a.g) < laatst(b.g) ? -1 : laatst(a.g) > laatst(b.g) ? 1 : 0) : 0) || a.g.summary.localeCompare(b.g.summary, "nl"));
+    const l = (this.ger || []).map((g) => ({ g, r: this._lees(g) })).sort((a, b) => (s === "lang" ? (laatst(a.g) < laatst(b.g) ? -1 : laatst(a.g) > laatst(b.g) ? 1 : 0) : 0) || a.g.summary.localeCompare(b.g.summary, "nl"));
     const vak = this.$(".gerechten"), pag = vak.parentElement;
     let kop = pag.querySelector(".sorteer"), onder = pag.querySelector(".onder");
     if (!kop) { vak.insertAdjacentHTML("beforebegin", '<div class="chips sorteer"></div>'); vak.insertAdjacentHTML("afterend", '<div class="onder"></div>'); kop = pag.querySelector(".sorteer"); onder = pag.querySelector(".onder"); }
     kop.hidden = l.length < 4; kop.style.display = kop.hidden ? "none" : "";
-    kop.innerHTML = [["az", "A tot Z"], ["beste", "★ Beste eerst"], ["lang", "Lang niet gegeten"]].map(([v, t]) => `<button class="chip ${v === s ? "aan" : ""}" data-a="sorteer" data-v="${v}" aria-pressed="${v === s}">${t}</button>`).join("");
+    kop.innerHTML = [["az", "A tot Z"], ["lang", "Lang niet gegeten"]].map(([v, t]) => `<button class="chip ${v === s ? "aan" : ""}" data-a="sorteer" data-v="${v}" aria-pressed="${v === s}">${t}</button>`).join("");
     vak.innerHTML = l.map(({ g, r }) => {
       const f = fotoUrl(r.info.foto), sub = s === "lang" ? (laatst(g) ? hoofd(geleden(laatst(g))) : "Nog niet gegeten") : `${r.ingr.length} ingrediënten${r.stappen.length ? " · met recept" : ""}`;
-      return `<button class="gerecht ${f ? "foto" : ""}" data-a="open" data-v="${esc(g.uid)}">${f ? `<img src="${f}" alt="" loading="lazy">` : `<span class="em" aria-hidden="true">${schotel(g.summary)}</span>`}<span>${esc(g.summary)}<small>${sub}</small>${r.info.sterren ? `<span class="ster" role="img" aria-label="${r.info.sterren} van 5 sterren">${sterren(r.info.sterren)}</span>` : ""}</span></button>`;
+      return `<button class="gerecht ${f ? "foto" : ""}" data-a="open" data-v="${esc(g.uid)}">${f ? `<img src="${f}" alt="" loading="lazy">` : `<span class="em" aria-hidden="true">${schotel(g.summary)}</span>`}<span>${esc(g.summary)}<small>${sub}</small></span></button>`;
     }).join("")
       + `<button class="gerecht plus" data-a="nieuwgerecht"><ha-icon icon="mdi:plus"></ha-icon>Nieuw gerecht</button><button class="gerecht plus" data-a="vanlink"><ha-icon icon="mdi:link-variant"></ha-icon>Recept van een link</button><button class="gerecht plus" data-a="timers"><ha-icon icon="mdi:timer-outline"></ha-icon>Kooktimer</button>`;
     vak.querySelectorAll("img").forEach((i) => (i.onerror = () => { const t = i.closest(".gerecht"); t?.classList.remove("foto"); i.outerHTML = '<span class="em" aria-hidden="true">🍽️</span>'; }));
-    onder.innerHTML = this._h?.user?.is_admin ? '<button class="klein" data-a="kopie">Reservekopie</button>' : "";
+    onder.innerHTML = `<button class="klein" data-a="gimport">Gerecht importeren</button>${this._h?.user?.is_admin ? '<button class="klein" data-a="kopie">Reservekopie</button>' : ""}`;
   },
-  _infoTekst(g) { // bewaar foto, sterren en bron als het recept wordt aangepast
+  _infoTekst(g) { // bewaar foto en bron als het recept wordt aangepast
     const oud = (this.ger || []).find((x) => x.uid === g.uid), i = oud ? this._lees(oud).info : g.info || {};
-    const l = [["Foto", i.foto], ["Sterren", i.sterren], ["Gegeten", i.gegeten], ["Bron", i.bron]].filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`);
+    const l = [["Foto", i.foto], ["Gegeten", i.gegeten], ["Bron", i.bron]].filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`);
     return l.length ? `\n\nInfo:\n${l.join("\n")}` : "";
   },
-  _sters(n, actie) { return `<div class="sters" role="group" aria-label="Beoordeling">${[1, 2, 3, 4, 5].map((i) => `<button data-a="${actie}" data-v="${i}" class="${i <= n ? "aan" : ""}" aria-label="${i} ${i === 1 ? "ster" : "sterren"}" aria-pressed="${i === n}">★</button>`).join("")}</div>`; },
   _infoVak(g) {
     const f = fotoUrl(g.info.foto), l = this.laatst?.[g.naam.toLowerCase().trim()] || g.info.gegeten, b = link(g.info.bron);
-    return `<div class="infovak">${f ? `<img src="${f}" alt="Foto van ${esc(g.naam)}">` : ""}<div class="ibalk">${this._sters(g.info.sterren || 0, "gster")}${l ? `<span>Laatst gegeten: ${geleden(l)}</span>` : ""}<button class="klein" data-a="gfoto">📷 ${f ? "Andere foto" : "Foto toevoegen"}</button>${f ? '<button class="klein" style="margin:0" data-a="gfotoweg">Foto weg</button>' : ""}${b ? `<a href="${esc(b.href)}" target="_blank" rel="noopener noreferrer">Recept op ${esc(b.hostname.replace(/^www\./, ""))}</a>` : ""}</div></div>`;
+    return `<div class="infovak">${f ? `<img src="${f}" alt="Foto van ${esc(g.naam)}">` : ""}<div class="ibalk">${l ? `<span>Laatst gegeten: ${geleden(l)}</span>` : ""}<button class="klein" data-a="gfoto">📷 ${f ? "Andere foto" : "Foto toevoegen"}</button>${f ? '<button class="klein" data-a="gfotoweg">Foto weg</button>' : ""}${b ? `<a href="${esc(b.href)}" target="_blank" rel="noopener noreferrer">Recept op ${esc(b.hostname.replace(/^www\./, ""))}</a>` : ""}</div></div>`;
   },
   async _info(velden) {
     const g = this.g;
     try {
       await this._h.callWS({ type: "boodschappen/gerecht_info", uid: g.uid, ...velden });
-      if ("sterren" in velden) g.info.sterren = velden.sterren; if ("foto" in velden) g.info.foto = velden.foto;
+      g.info.foto = velden.foto;
       if (this.g === g && this.$(".infovak")) this._tekenGerecht();
     } catch (e) { this._toast("Opslaan niet gelukt: " + (e?.message || "geen verbinding")); }
   },
-  _a_gster(n) { this._info({ sterren: +n === this.g.info.sterren ? 0 : +n }); },
   _a_gfotoweg() { this._info({ foto: null }); },
   _a_gfoto(_, knop) {
     const i = document.createElement("input"); i.type = "file"; i.accept = "image/*";
@@ -190,8 +185,7 @@ Object.assign(Card.prototype, {
   /* ---------- klaar met koken: porties die over zijn in vrije bakjes ---------- */
   _a_klaar() { this._klaarVoor(this.g.naam); },
   _klaarVoor(naam) {
-    const g = this._gerecht(naam);
-    this.kf = { naam, uid: g?.uid, sterren: (g && this._lees(g).info.sterren) || 0, oud: (g && this._lees(g).info.sterren) || 0, vr: 0, ko: 0, eigen: null }; this._tekenKlaar();
+    this.kf = { naam, vr: 0, ko: 0, eigen: null }; this._tekenKlaar();
   },
   _vrijeBakjes() { const vol = new Set(this._bakjes().map((b) => b.nr)); return Array.from({ length: this.c.aantal_bakjes }, (_, i) => i + 1).filter((n) => !vol.has(n)); },
   _tekenKlaar() {
@@ -202,19 +196,17 @@ Object.assign(Card.prototype, {
     const waar = (l, plek) => (l.length ? `${PLEK[plek]} ${l.length === 1 ? "bakje" : "bakjes"} <b>${l.join(", ")}</b>` : "");
     this._vel(`${KOP("Klaar met koken")}<div class="vs"><p class="hint" style="font-size:16px">${schotel(f.naam)} ${esc(f.naam)}. Hoeveel porties heb je over?</p>${stap("vr", "❄️ Voor de vriezer")}${stap("ko", "🧊 Voor de koelkast")}
       ${tot ? `<div>${klopt ? `<p class="bakkeuze">Doe het in ${[waar(gekozen.slice(0, f.vr), "vriezer"), waar(gekozen.slice(f.vr), "koelkast")].filter(Boolean).join(" en ")}.</p>` : `<p class="bakkeuze">Kies ${tot} ${tot === 1 ? "bakje" : "bakjes"}, je hebt er ${gekozen.length}.</p>`}${f.eigen ? `<div class="nrs" style="margin-top:10px">${Array.from({ length: this.c.aantal_bakjes }, (_, i) => i + 1).map((n) => `<button data-a="kfnr" data-v="${n}" class="${gekozen.includes(n) ? "aan" : ""}" aria-pressed="${gekozen.includes(n)}" ${vrij.includes(n) ? "" : "disabled"}>${n}</button>`).join("")}</div>` : '<button class="klein" style="margin-top:8px" data-a="kfeigen">Andere bakjes kiezen</button>'}</div>` : vrij.length ? "" : '<p class="letop">Alle bakjes zijn vol.</p>'}
-      ${f.uid ? `<div><p class="hint">Hoe vond je het?</p>${this._sters(f.sterren, "kfster")}</div>` : ""}</div>
+      </div>
       <button class="knop" style="flex:none" data-a="kfbewaar" ${klopt ? "" : "disabled"}>${tot ? "Opslaan" : "Niets over, klaar"}</button>`);
     this.$(".vs").scrollTop = sc;
   },
   _a_kfaantal(v) { const k = v.slice(0, 2), f = this.kf; f[k] = Math.max(0, f[k] + (v[2] === "+" ? 1 : -1)); if (!(f.vr + f.ko)) f.eigen = null; this._tekenKlaar(); },
   _a_kfeigen() { const f = this.kf; f.eigen = this._vrijeBakjes().slice(0, f.vr + f.ko); this._tekenKlaar(); },
   _a_kfnr(n) { const f = this.kf; f.eigen = f.eigen.includes(+n) ? f.eigen.filter((x) => x !== +n) : [...f.eigen, +n]; this._tekenKlaar(); },
-  _a_kfster(n) { this.kf.sterren = +n; this._tekenKlaar(); },
   async _a_kfbewaar(_, knop) {
     const f = this.kf; knop.disabled = true;
     try {
       const r = await this._h.callService("boodschappen", "klaar_met_koken", { gerecht: f.naam, vriezer: f.vr, koelkast: f.ko, ...(f.eigen ? { nummers: [...f.eigen].sort((a, b) => a - b) } : {}) }, undefined, false, true);
-      if (f.uid && f.sterren !== f.oud) await this._h.callWS({ type: "boodschappen/gerecht_info", uid: f.uid, sterren: f.sterren }).catch(() => {});
       this._sluit(); this._laadLaatst(); const l = (r?.response?.bakjes || []).map((b) => b.bakje);
       this._toast(l.length ? `${f.naam} staat in bakje ${l.join(", ")}` : "Eet smakelijk!");
     } catch (e) { knop.disabled = false; this._toast(e?.message || "Niet gelukt, probeer het nog eens"); }
@@ -282,6 +274,29 @@ Object.assign(Card.prototype, {
     this._hSchrijf((l) => [...l.filter((r) => r !== f.oud), regel], `${hoofd(naam)} komt voortaan vanzelf op je lijst`);
   },
 
+  /* ---------- één gerecht als bestand, voor een andere server ---------- */
+  _a_gexport() { this._download(`/api/boodschappen/gerecht/${encodeURIComponent(this.g.uid)}`); },
+  async _download(pad) {
+    try {
+      const { path } = await this._h.callWS({ type: "auth/sign_path", path: pad }), a = document.createElement("a");
+      a.href = path; a.download = ""; a.style.display = "none"; document.body.append(a); a.click(); a.remove();
+    } catch (e) { this._toast("Downloaden niet gelukt"); }
+  },
+  _a_gimport() {
+    const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json"; i.multiple = true;
+    i.onchange = async () => {
+      const goed = [], fout = [], al = [];
+      for (const b of i.files) {
+        try {
+          const r = await this._h.fetchWithAuth("/api/boodschappen/gerecht", { method: "POST", body: b }), j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.message || "dit bestand kan niet worden gelezen"); (j.nieuw ? goed : al).push(j.naam);
+        } catch (e) { fout.push(e?.message || "geen verbinding"); }
+      }
+      this._toast([goed.length && `${goed.join(", ")} toegevoegd`, al.length && `${al.join(", ")} had je al`, fout.length && `Niet gelukt: ${fout[0]}`].filter(Boolean).join(". "));
+    };
+    i.click();
+  },
+
   /* ---------- reservekopie (alleen voor beheerders) ---------- */
   async _a_kopie() {
     this._vel(`${KOP("Reservekopie")}<div class="vs"><p class="hint">Bevat je gerechten, bakjes, weekmenu en instellingen. In een gedownload bestand zitten ook je foto's.</p><div class="ingr klijst"><p class="leeg">Laden…</p></div></div>
@@ -296,12 +311,7 @@ Object.assign(Card.prototype, {
     } catch (e) { this._toast(e?.message || "Niet gelukt"); }
   },
   _a_kpnieuw() { this._kopieen(() => this._h.callWS({ type: "boodschappen/kopie_maken" }), "De reservekopie is bijgewerkt"); },
-  async _a_kpdown() {
-    try {
-      const { path } = await this._h.callWS({ type: "auth/sign_path", path: "/api/boodschappen/kopie" }), a = document.createElement("a");
-      a.href = path; a.download = ""; a.style.display = "none"; document.body.append(a); a.click(); a.remove();
-    } catch (e) { this._toast("Downloaden niet gelukt"); }
-  },
+  _a_kpdown() { this._download("/api/boodschappen/kopie"); },
   _a_kpkies(naam) { this._vraagTerug((wijze) => this._h.callWS({ type: "boodschappen/kopie_terug", naam, wijze })); },
   _a_kpbestand() {
     const i = document.createElement("input"); i.type = "file"; i.accept = ".zip,.json,application/zip,application/json";
