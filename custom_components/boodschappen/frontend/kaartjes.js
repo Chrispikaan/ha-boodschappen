@@ -19,7 +19,33 @@ button:focus-visible{outline:2px solid var(--primary-color);outline-offset:-2px;
 `;
 const aantalTekst = (n, een, meer) => `${n} ${n === 1 ? een : meer}`;
 
-/* gedeelde basis; een kaart levert abonneer(), inhoud() en zijn instellingen */
+/* Eén gedeelde bron per lijst of agenda. Home Assistant haalt een verborgen kaart van de pagina, dus de bron blijft luisteren
+   en vertelt ook zo'n kaart dat er weer iets te zien is. Een kaart die niet meer bestaat, wordt vanzelf vergeten. */
+const BRONNEN = {};
+class Bron {
+  constructor(soort) { this.soort = soort; this.kaarten = new Set(); this.dag = iso(vandaag()); setInterval(() => { if (this.dag !== iso(vandaag())) { this.dag = iso(vandaag()); this.start(); } }, 60000); }
+  volg(kaart, h) {
+    this.h = h; if (![...this.kaarten].some((k) => k.deref() === kaart)) this.kaarten.add(new WeakRef(kaart));
+    if (!this.sub) this.start();
+  }
+  async start() {
+    const oud = this.sub, beurt = (this.beurt = (this.beurt || 0) + 1); this.sub = true;
+    if (typeof oud === "function") oud();
+    try {
+      this.info = await laadInfo(this.h);
+      const van = vandaag(), tot = new Date(van); tot.setDate(tot.getDate() + 7);
+      const entity_id = this.info[this.soort], bericht = this.soort === "kalender" ? { type: "calendar/event/subscribe", entity_id, start: van.toISOString(), end: tot.toISOString() } : { type: "todo/item/subscribe", entity_id };
+      const stop = await this.h.connection.subscribeMessage((m) => { if (beurt === this.beurt) { this.data = m.items || m.events || []; this.fout = false; this.meld(); } }, bericht);
+      if (beurt === this.beurt) this.sub = stop; else stop();
+    } catch { // vlak na een herstart is de integratie soms nog niet klaar
+      if (beurt !== this.beurt) return;
+      this.fout = true; this.meld(); setTimeout(() => beurt === this.beurt && this.start(), 5000);
+    }
+  }
+  meld() { for (const k of this.kaarten) { const kaart = k.deref(); if (kaart) kaart._teken(); else this.kaarten.delete(k); } }
+}
+
+/* gedeelde basis; een kaart levert inhoud() en zijn instellingen */
 class Kaartje extends HTMLElement {
   setConfig(c) {
     this.c = { ...this.constructor.standaard, ...c };
@@ -30,29 +56,19 @@ class Kaartje extends HTMLElement {
         if (b.dataset.a === "open") this._open(); else this._vink(b.dataset.v);
       });
     }
-    if (this._subs) this._opnieuw(); else this._teken();
+    this._teken();
   }
-  set hass(h) { const eerst = !this._h; this._h = h; if (eerst && this.isConnected) this._start(); }
+  set hass(h) {
+    const eerst = !this._h; this._h = h; if (!eerst) return;
+    this._bron = BRONNEN[this.constructor.bron] ||= new Bron(this.constructor.bron); this._bron.volg(this, h); this._teken();
+  }
   set preview(v) { this._preview = v; this._teken(); }
-  connectedCallback() {
-    if (this._h) this._start();
-    // na middernacht klopt "vandaag" niet meer
-    this._dag = iso(vandaag()); this._tik = setInterval(() => { if (this._dag !== iso(vandaag())) { this._dag = iso(vandaag()); this._opnieuw(); } }, 60000);
-  }
-  disconnectedCallback() { clearInterval(this._tik); this._stop(); }
-  _stop() { (this._subs || []).forEach((p) => p.then((u) => u()).catch(() => {})); this._subs = null; }
-  _opnieuw() { this._stop(); if (this._h && this.isConnected) this._start(); }
-  async _start() {
-    if (this._subs || this._bezig) return; this._bezig = true;
-    try { this.info = await laadInfo(this._h); } catch { this._bezig = false; return void setTimeout(() => this.isConnected && this._start(), 3000); }
-    this._bezig = false; if (!this.isConnected || this._subs) return;
-    this._subs = this.abonneer();
-    this._subs.forEach((p) => p.catch(() => { this._fout = true; this._teken(); }));
-  }
-  _luister(bericht, doe) { return this._h.connection.subscribeMessage((m) => { this._fout = false; doe(m); this._teken(); }, bericht); }
+  connectedCallback() { this._teken(); }
+  get info() { return this._bron?.info; }
+  get data() { return this._bron?.data; }
   _teken() {
     const kaart = this.shadowRoot?.querySelector("ha-card"); if (!kaart || !this.c) return;
-    const t = this._fout ? { icoon: "mdi:alert-circle-outline", naam: "Niet beschikbaar", sub: "Boodschappen", leeg: true } : this.data ? this.inhoud() : { ...this.constructor.laden, leeg: true };
+    const t = this._bron?.fout ? { icoon: "mdi:alert-circle-outline", naam: "Niet beschikbaar", sub: "Boodschappen", leeg: true } : this.data ? this.inhoud() : { ...this.constructor.laden, leeg: true };
     kaart.classList.toggle("leeg", !!t.leeg); kaart.style.setProperty("--kleur", t.kleur || "var(--primary-color)");
     kaart.innerHTML = `<button class="kop" data-a="open"><span class="ic"><ha-icon icon="${t.icoon}"></ha-icon></span><span class="tx"><b>${esc(t.naam)}</b><span>${esc(t.sub)}</span></span></button>${t.rijen?.length ? `<div class="rijen">${t.rijen.join("")}</div>` : ""}`;
     toon(this, !(this.c.verbergen && t.leeg && !this._preview));
@@ -82,7 +98,6 @@ class BakjesKaart extends Kaartje {
   static laden = { icoon: "mdi:food-takeout-box-outline", naam: "Maaltijden", sub: "Laden…" };
   static standaard = { plek: "vriezer", lijst: false, aantal: 5, verbergen: false };
   static velden = [["plek", "Welke bakjes", { select: { mode: "dropdown", options: [{ value: "vriezer", label: "Vriezer" }, { value: "koelkast", label: "Koelkast" }, { value: "alles", label: "Vriezer en koelkast" }] } }], LIJST("Ook tonen welke maaltijden het zijn"), AANTAL, VERBERG];
-  abonneer() { return [this._luister({ type: "todo/item/subscribe", entity_id: this.info.bakjes }, (m) => (this.data = m.items || []))]; }
   inhoud() {
     const alles = this.c.plek === "alles", b = this.data.filter((i) => i.status !== "completed").map(leesBakje).filter((x) => x && (alles || x.plek === this.c.plek)).sort((x, y) => x.rest - y.rest || x.nr - y.nr);
     const [l, meer] = this._max(b), vr = b.filter((x) => x.plek === "vriezer").length;
@@ -100,12 +115,11 @@ class LijstKaart extends Kaartje {
     super.connectedCallback(); this._prod = () => { laadProducten(); this._teken(); };
     window.addEventListener("boodschappen-data", this._prod); if (window.BOODSCHAPPEN_DATA) this._prod();
   }
-  disconnectedCallback() { super.disconnectedCallback(); window.removeEventListener("boodschappen-data", this._prod); }
+  disconnectedCallback() { window.removeEventListener("boodschappen-data", this._prod); }
   static tab = "lijst"; static bron = "lijst";
   static laden = { icoon: "mdi:cart-outline", naam: "Boodschappen", sub: "Laden…" };
   static standaard = { lijst: false, aantal: 5, verbergen: false };
   static velden = [LIJST("Ook tonen welke producten het zijn"), AANTAL, VERBERG];
-  abonneer() { return [this._luister({ type: "todo/item/subscribe", entity_id: this.info.lijst }, (m) => (this.data = m.items || []))]; }
   inhoud() {
     const open = this.data.filter((i) => i.status !== "completed"), mand = this.data.length - open.length, [l, meer] = this._max(open);
     return {
@@ -127,16 +141,11 @@ class MenuKaart extends Kaartje {
   static laden = { icoon: "mdi:silverware-fork-knife", naam: "Vandaag eten", sub: "Laden…" };
   static standaard = { lijst: false, verbergen: false };
   static velden = [LIJST("Ook de komende zes dagen tonen"), VERBERG];
-  abonneer() {
-    const van = vandaag(), tot = new Date(van); tot.setDate(tot.getDate() + 7);
-    return [this._luister({ type: "calendar/event/subscribe", entity_id: this.info.kalender, start: van.toISOString(), end: tot.toISOString() }, (m) => {
-      this.data = (m.events || []).map((e) => { const s = e.start?.date || e.start?.dateTime || e.start; return { naam: e.summary || "", dag: s.length > 10 ? iso(new Date(s)) : s }; }).sort((a, b) => (a.dag < b.dag ? -1 : a.dag > b.dag ? 1 : 0));
-    })];
-  }
   inhoud() {
-    const nu = iso(vandaag()), van = this.data.filter((e) => e.dag <= nu), later = this.data.filter((e) => e.dag > nu);
+    const nu = iso(vandaag()), l = this.data.map((e) => { const s = e.start?.date || e.start?.dateTime || e.start; return { naam: e.summary || "", dag: s.length > 10 ? iso(new Date(s)) : s }; }).sort((a, b) => (a.dag < b.dag ? -1 : a.dag > b.dag ? 1 : 0));
+    const van = l.filter((e) => e.dag <= nu), later = l.filter((e) => e.dag > nu);
     return {
-      icoon: "mdi:silverware-fork-knife", kleur: "var(--orange-color,#ff9800)", leeg: this.c.lijst ? !this.data.length : !van.length,
+      icoon: "mdi:silverware-fork-knife", kleur: "var(--orange-color,#ff9800)", leeg: this.c.lijst ? !l.length : !van.length,
       naam: van.length ? van.map((e) => e.naam).join(" en ") : "Nog niets gepland", sub: "Vandaag eten",
       rijen: this.c.lijst ? later.map((e) => `<button class="rij" data-a="open"><span class="em" aria-hidden="true">${schotel(e.naam)}</span><span class="nm">${esc(e.naam)}</span><span class="hv">${new Date(`${e.dag}T12:00`).toLocaleDateString("nl-NL", { weekday: "long" })}</span></button>`) : [],
     };
