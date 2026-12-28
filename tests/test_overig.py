@@ -79,6 +79,8 @@ def test_recept_van_website():
                  "bereiding": ["Snijd de ui.", "Bak én roer."]}
     r = weblink.lees_pagina(pagina({"@type": "Recipe", "name": "Soep", "recipeIngredient": ["1 ui"], "recipeInstructions": "<p>Een</p><p>Twee</p>"}))
     assert r["bereiding"] == ["Een", "Twee"] and r["personen"] is None
+    r = weblink.lees_pagina(pagina({"@type": "Recipe", "name": "x", "recipeIngredient": ["1 stuk(s) ui", "2 koffielepel(s) olie", "1 hoeveelheid (naar smaak) peper", "zout naar smaak"]}))
+    assert r["ingredienten"] == ["1 stuk ui", "2 tl olie", "peper", "zout"]
     for kapot in ("<html></html>", '<script type="application/ld+json">{kapot</script>', pagina({"@type": "Recipe", "name": "x"})):
         with pytest.raises(weblink.LinkFout):
             weblink.lees_pagina(kapot)

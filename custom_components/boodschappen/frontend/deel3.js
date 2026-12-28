@@ -222,7 +222,7 @@ Object.assign(Card.prototype, {
 
   /* ---------- recept van een link ---------- */
   _a_vanlink() {
-    this._vel(`${KOP("Recept van een link")}<label>Link naar het recept<input class="lk" type="url" inputmode="url" placeholder="https://" autocomplete="off"></label><p class="hint">Werkt met de meeste receptensites. Niet met TikTok, Instagram of sites waarvoor je moet inloggen.</p><button class="knop" style="flex:none" data-a="lkhaal">Recept ophalen</button>`);
+    this._vel(`${KOP("Recept van een link")}<label>Link naar het recept<input class="lk" type="url" inputmode="url" placeholder="https://" autocomplete="off"></label><p class="hint">Werkt met veel receptensites, maar niet met allemaal. Albert Heijn, TikTok en Instagram laten het niet toe.</p><button class="knop" style="flex:none" data-a="lkhaal">Recept ophalen</button>`);
     const v = this.$(".lk"); v.focus(); v.addEventListener("keydown", (e) => e.key === "Enter" && this.$("[data-a=lkhaal]").click());
   },
   async _a_lkhaal(_, knop) {

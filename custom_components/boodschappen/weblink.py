@@ -111,6 +111,13 @@ def _schoon(tekst: Any) -> str:
     return re.sub(r"\s+", " ", kaal).strip()
 
 
+def _ingredient(tekst: Any) -> str:
+    """Haal notaties weg die alleen op websites voorkomen: '1 stuk(s) ui', '2 koffielepel(s) olie'."""
+    t = re.sub(r"\((?:s|en|n|jes)\)", "", _schoon(tekst))
+    t = re.sub(r"\b(?:koffielepel|theelepeltje)s?\b", "tl", t)
+    return re.sub(r"^\d+ hoeveelheid \(naar smaak\)\s*|\s*\(?naar smaak\)?$", "", t).strip()
+
+
 def _zoek_recept(waarde: Any, diepte: int = 0) -> Iterator[dict[str, Any]]:
     if diepte > 12:
         return
@@ -165,7 +172,7 @@ def lees_pagina(pagina: str) -> dict[str, Any]:
             uit = {
                 "naam": _schoon(r.get("name"))[:100],
                 "personen": _personen(r.get("recipeYield")),
-                "ingredienten": [t for t in map(_schoon, ingredienten if isinstance(ingredienten, list) else []) if t][:80],
+                "ingredienten": [t for t in map(_ingredient, ingredienten if isinstance(ingredienten, list) else []) if t][:80],
                 "bereiding": _stappen(r.get("recipeInstructions"))[:60],
             }
             if uit["naam"] and uit["ingredienten"] and (not beste or len(uit["ingredienten"]) > len(beste["ingredienten"])):
