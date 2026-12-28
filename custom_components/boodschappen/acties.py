@@ -17,9 +17,11 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
-from .const import AANTAL_TIMERS, DOMAIN, LIJSTEN
+from . import herhaal
+from .bakjes import houdbaar_tot, lees_bakje, schrijf_bakje
+from .const import AANTAL_TIMERS, CONF_BAKJES, DOMAIN, LIJSTEN, STANDAARD_BAKJES
 from .productnamen import Productnamen, hoeveelheid
-from .recepten import maak_plan, splits
+from .recepten import maak_plan, ontleed, splits, zelfde, zet_info
 
 
 def _entry(hass: HomeAssistant):
@@ -65,9 +67,23 @@ async def gerecht_op_lijst(
     personen: float | None = None,
     overslaan: list[str] | None = None,
     voorraad_meenemen: bool = False,
+    dag: dt.date | None = None,
 ) -> dict[str, Any]:
     """Zet de ingrediënten van een gerecht op de boodschappenlijst."""
-    ids = _entry(hass).runtime_data.ids
+    async with _entry(hass).runtime_data.slot:
+        return await _gerecht_op_lijst(hass, gerecht, personen, overslaan, voorraad_meenemen, dag)
+
+
+async def _gerecht_op_lijst(
+    hass: HomeAssistant,
+    gerecht: str,
+    personen: float | None,
+    overslaan: list[str] | None,
+    voorraad_meenemen: bool,
+    dag: dt.date | None,
+) -> dict[str, Any]:
+    gegevens = _entry(hass).runtime_data
+    ids = gegevens.ids
     g = zoek_gerecht(await lees_lijst(hass, ids["gerechten"], alles=True), gerecht)
     weg = list(overslaan or [])
     if not voorraad_meenemen:
@@ -82,7 +98,101 @@ async def gerecht_op_lijst(
             await todo(hass, "update_item", ids["lijst"], item=p["uid"], rename=p["tekst"])
         else:
             await todo(hass, "add_item", ids["lijst"], item=p["tekst"])
+    if dag:  # onthoud in de planning dat dit al op de lijst staat
+        for r in gegevens.opslag.weekmenu:
+            if r["start"][:10] == dag.isoformat() and r["naam"].lower().strip() == g["summary"].lower().strip():
+                if not re.search(r"^op boodschappenlijst$", r.get("tekst") or "", re.IGNORECASE | re.MULTILINE):
+                    r["tekst"] = ((r.get("tekst") or "") + "\nOp boodschappenlijst").strip()
+        gegevens.opslag.bewaar()
+        gegevens.opslag.meld("weekmenu")
     return {"gerecht": g["summary"], "op_de_lijst": [p["tekst"] for p in plan]}
+
+
+async def _product(hass: HomeAssistant, lijst: str, product: str, ophogen: bool = True) -> str:
+    """Zet één product op de lijst en vertel wat er is gebeurd: nieuw, opgeteld of stond_er_al."""
+    items = await lees_lijst(hass, lijst, alles=True)
+    open_ = [i for i in items if i["status"] != "completed"]
+    naam = ontleed(product).naam
+    if not ophogen and any(zelfde(ontleed(i["summary"]).naam, naam) for i in open_):
+        return "stond_er_al"
+    plan = maak_plan(open_, f"1 personen\n{product}", 1, [])
+    if plan and plan[0]["uid"]:
+        if not plan[0]["wijzig"]:
+            return "stond_er_al"
+        await todo(hass, "update_item", lijst, item=plan[0]["uid"], rename=plan[0]["tekst"])
+        return "opgeteld"
+    if oud := next((i for i in items if i["status"] == "completed" and zelfde(ontleed(i["summary"]).naam, naam)), None):
+        extra = {} if oud["summary"] == product else {"rename": product}
+        await todo(hass, "update_item", lijst, item=oud["uid"], status="needs_action", **extra)
+    else:
+        await todo(hass, "add_item", lijst, item=product)
+    return "nieuw"
+
+
+async def product_toevoegen(hass: HomeAssistant, product: str) -> dict[str, Any]:
+    """Zet een product op de lijst en tel op als het er al staat."""
+    gegevens = _entry(hass).runtime_data
+    product = " ".join(product.split())[:200]
+    if not product:
+        raise ServiceValidationError("Vul een product in")
+    async with gegevens.slot:
+        return {"product": product, "resultaat": await _product(hass, gegevens.ids["lijst"], product)}
+
+
+async def herhaal_nu(hass: HomeAssistant) -> list[str]:
+    """Zet terugkerende boodschappen die aan de beurt zijn op de lijst."""
+    gegevens = _entry(hass).runtime_data
+    async with gegevens.slot:
+        rij = next((r for r in gegevens.opslag.lijsten["instellingen"] if r["naam"] == herhaal.SLEUTEL), None)
+        if not rij:
+            return []
+        nodig, tekst = herhaal.verwerk(rij.get("tekst"), dt_util.now().date())
+        if not nodig:
+            return []
+        erbij = [p for p in nodig if await _product(hass, gegevens.ids["lijst"], p, ophogen=False) == "nieuw"]
+        rij["tekst"] = tekst
+        gegevens.opslag.bewaar()
+        gegevens.opslag.meld("instellingen")
+        return erbij
+
+
+async def klaar_met_koken(
+    hass: HomeAssistant, gerecht: str, vriezer: int = 0, koelkast: int = 0, nummers: list[int] | None = None
+) -> dict[str, Any]:
+    """Doe de porties die over zijn in vrije bakjes en onthoud dat dit vandaag is gegeten."""
+    entry = _entry(hass)
+    gegevens = entry.runtime_data
+    gerecht = " ".join(gerecht.split())[:100]
+    if not gerecht:
+        raise ServiceValidationError("Vul in wat je hebt gekookt")
+    async with gegevens.slot:
+        aantal, max_ = vriezer + koelkast, int(entry.options.get(CONF_BAKJES, STANDAARD_BAKJES))
+        bezet = {b.nr for i in await lees_lijst(hass, gegevens.ids["bakjes"]) if (b := lees_bakje(i))}
+        vrij = [n for n in range(1, max_ + 1) if n not in bezet]
+        if nummers:
+            if len(set(nummers)) != aantal:
+                raise ServiceValidationError("Kies evenveel bakjes als porties")
+            if al := [n for n in nummers if n not in vrij]:
+                raise ServiceValidationError(f"Bakje {al[0]} is niet vrij")
+        elif len(vrij) < aantal:
+            raise ServiceValidationError(f"Er zijn nog maar {len(vrij)} bakjes vrij")
+        vandaag = dt_util.now().date()
+        uit = []
+        for nr, plek in zip(nummers or vrij, ["vriezer"] * vriezer + ["koelkast"] * koelkast, strict=False):
+            await todo(
+                hass,
+                "add_item",
+                gegevens.ids["bakjes"],
+                item=schrijf_bakje(nr, gerecht, plek, vandaag),
+                due_date=houdbaar_tot(plek, vandaag).isoformat(),
+            )
+            uit.append({"bakje": nr, "plek": plek})
+        for g in gegevens.opslag.lijsten["gerechten"]:
+            if g["naam"].lower().strip() == gerecht.lower():
+                g["tekst"] = zet_info(g.get("tekst"), Gegeten=vandaag.isoformat())
+                gegevens.opslag.bewaar()
+                gegevens.opslag.meld("gerechten")
+        return {"gerecht": gerecht, "bakjes": uit}
 
 
 def _regels(teksten: list[str]) -> list[str]:
@@ -193,9 +303,16 @@ async def _overnemen(hass: HomeAssistant, bronnen: dict[str, str]) -> dict[str, 
 def registreer_acties(hass: HomeAssistant) -> None:
     """Meld alle acties aan."""
     nummer = probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=AANTAL_TIMERS))
+    porties = probatio.All(probatio.Coerce(int), probatio.Range(min=0, max=60))
 
     async def _gerecht(call: ServiceCall) -> ServiceResponse:
         return await gerecht_op_lijst(hass, **call.data)
+
+    async def _product_erbij(call: ServiceCall) -> ServiceResponse:
+        return await product_toevoegen(hass, call.data["product"])
+
+    async def _gekookt(call: ServiceCall) -> ServiceResponse:
+        return await klaar_met_koken(hass, **call.data)
 
     async def _start(call: ServiceCall) -> ServiceResponse:
         return start_timer(hass, call.data["naam"], call.data["minuten"])
@@ -229,6 +346,18 @@ def registreer_acties(hass: HomeAssistant) -> None:
                 probatio.Optional("personen"): probatio.All(probatio.Coerce(float), probatio.Range(min=1, max=50)),
                 probatio.Optional("overslaan"): probatio.All(cv.ensure_list, [cv.string]),
                 probatio.Optional("voorraad_meenemen"): cv.boolean,
+                probatio.Optional("dag"): cv.date,
+            },
+            SupportsResponse.OPTIONAL,
+        ),
+        "product_toevoegen": (_product_erbij, {probatio.Required("product"): cv.string}, SupportsResponse.OPTIONAL),
+        "klaar_met_koken": (
+            _gekookt,
+            {
+                probatio.Required("gerecht"): cv.string,
+                probatio.Optional("vriezer"): porties,
+                probatio.Optional("koelkast"): porties,
+                probatio.Optional("nummers"): probatio.All(cv.ensure_list, [cv.positive_int]),
             },
             SupportsResponse.OPTIONAL,
         ),

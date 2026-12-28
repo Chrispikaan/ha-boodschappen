@@ -4,6 +4,16 @@ gerecht_op_lijst:
     personen: {selector: {number: {min: 1, max: 50, mode: box}}}
     overslaan: {selector: {text: {multiple: true}}}
     voorraad_meenemen: {selector: {boolean: {}}}
+    dag: {selector: {date: {}}}
+product_toevoegen:
+  fields:
+    product: {required: true, example: 2 l melk, selector: {text: {}}}
+klaar_met_koken:
+  fields:
+    gerecht: {required: true, example: Spaghetti bolognese, selector: {text: {}}}
+    vriezer: {selector: {number: {min: 0, max: 60, mode: box}}}
+    koelkast: {selector: {number: {min: 0, max: 60, mode: box}}}
+    nummers: {selector: {object: {}}}
 kooktimer_starten:
   fields:
     naam: {required: true, example: Pasta koken, selector: {text: {}}}

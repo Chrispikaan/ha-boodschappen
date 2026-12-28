@@ -26,6 +26,8 @@ class Kooktimers:
             opslag.timers.append({"stand": VRIJ})
         self._wekkers: dict[int, CALLBACK_TYPE] = {}
         self._luisteraars: dict[int, Callable[[], None]] = {}
+        self.op_klaar: Callable[[int, str, dt.datetime], None] | None = None  # voor meldingen
+        self.op_gezien: Callable[[int], None] | None = None
 
     def lees(self, nr: int) -> dict[str, Any]:
         return self._opslag.timers[nr - 1]
@@ -71,6 +73,8 @@ class Kooktimers:
                 return
             self._zet(nr, stand=KLAAR, naam=t["naam"], duur=t["duur"], eind=t["eind"])
             self._hass.bus.async_fire(f"{DOMAIN}_kooktimer_klaar", {"naam": t["naam"], "nummer": nr})
+            if self.op_klaar:
+                self.op_klaar(nr, t["naam"], dt.datetime.fromisoformat(t["eind"]))
 
         self._wekkers[nr] = async_track_point_in_utc_time(self._hass, _af, moment)
 
@@ -102,4 +106,6 @@ class Kooktimers:
     @callback
     def stop(self, nr: int) -> None:
         """Stop een timer of bevestig een afgelopen timer."""
+        if self.lees(nr)["stand"] == KLAAR and self.op_gezien:
+            self.op_gezien(nr)
         self._zet(nr, stand=VRIJ)

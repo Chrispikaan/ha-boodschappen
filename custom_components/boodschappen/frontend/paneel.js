@@ -1,6 +1,6 @@
 /* Pagina in de zijbalk: laadt de kaart en vult er het hele scherm mee */
 const v = new URL(import.meta.url).search;
-const klaar = Promise.all(["producten", "kaart", "deel2"].map((f) => import(`./${f}.js${v}`))).then(() => customElements.whenDefined("boodschappen-card"));
+const klaar = Promise.all(["producten", "kaart", "deel2", "deel3"].map((f) => import(`./${f}.js${v}`))).then(() => customElements.whenDefined("boodschappen-card"));
 
 class BoodschappenPaneel extends HTMLElement {
   connectedCallback() {

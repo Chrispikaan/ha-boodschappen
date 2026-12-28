@@ -9,12 +9,21 @@
           "aantal_bakjes": "Number of containers",
           "telefoons": "Reminder at the shop on",
           "zinnen": "Dutch sentences for Assist",
-          "zijbalk": "Show in sidebar"
+          "zijbalk": "Show in sidebar",
+          "personen": "Usually cooking for",
+          "meld_op": "Send notifications to",
+          "meldingen": "Which notifications",
+          "meldtijd": "Time of the daily notifications",
+          "kopie": "Daily backup copy"
         },
         "data_description": {
           "lijst": "Leave empty to create a new list.",
           "telefoons": "These phones receive the list after one minute in a zone whose name starts with Winkel.",
-          "zinnen": "These work without AI."
+          "zinnen": "These work without AI.",
+          "personen": "Number of people filled in for every dish. 0 uses the number from the recipe.",
+          "meld_op": "Phones with the Home Assistant app.",
+          "meldtijd": "For containers and thawing. The kitchen timer notifies right away.",
+          "kopie": "Only when something changed. The newest fourteen are kept in the folder boodschappen_kopieen."
         }
       }
     }
@@ -28,12 +37,21 @@
           "aantal_bakjes": "Number of containers",
           "telefoons": "Reminder at the shop on",
           "zinnen": "Dutch sentences for Assist",
-          "zijbalk": "Show in sidebar"
+          "zijbalk": "Show in sidebar",
+          "personen": "Usually cooking for",
+          "meld_op": "Send notifications to",
+          "meldingen": "Which notifications",
+          "meldtijd": "Time of the daily notifications",
+          "kopie": "Daily backup copy"
         },
         "data_description": {
           "lijst": "Leave empty to create a new list.",
           "telefoons": "These phones receive the list after one minute in a zone whose name starts with Winkel.",
-          "zinnen": "These work without AI."
+          "zinnen": "These work without AI.",
+          "personen": "Number of people filled in for every dish. 0 uses the number from the recipe.",
+          "meld_op": "Phones with the Home Assistant app.",
+          "meldtijd": "For containers and thawing. The kitchen timer notifies right away.",
+          "kopie": "Only when something changed. The newest fourteen are kept in the folder boodschappen_kopieen."
         }
       }
     }
@@ -70,6 +88,10 @@
         "voorraad_meenemen": {
           "name": "Include standing stock",
           "description": "Also adds products from the standing stock."
+        },
+        "dag": {
+          "name": "Day",
+          "description": "Remembers in the plan for this day that the groceries are on the list."
         }
       }
     },
@@ -146,6 +168,48 @@
           "name": "Dishes",
           "description": "The rows under gerechten from the export result."
         }
+      }
+    },
+    "product_toevoegen": {
+      "name": "Add product to shopping list",
+      "description": "Adds a product, or increases the amount if it is already on the list.",
+      "fields": {
+        "product": {
+          "name": "Product",
+          "description": "Optionally with an amount in front."
+        }
+      }
+    },
+    "klaar_met_koken": {
+      "name": "Done cooking",
+      "description": "Puts leftover portions in free containers and remembers you ate this today.",
+      "fields": {
+        "gerecht": {
+          "name": "Dish",
+          "description": "What you cooked."
+        },
+        "vriezer": {
+          "name": "Freezer",
+          "description": "Portions for the freezer."
+        },
+        "koelkast": {
+          "name": "Fridge",
+          "description": "Portions for the fridge."
+        },
+        "nummers": {
+          "name": "Numbers",
+          "description": "List of container numbers, freezer first. Leave empty for the first free ones."
+        }
+      }
+    }
+  },
+  "selector": {
+    "meldingen": {
+      "options": {
+        "kooktimer": "Kitchen timer has finished",
+        "bakjes": "Container should be eaten",
+        "ontdooien": "Take something out of the freezer for tomorrow",
+        "herhaal": "Recurring groceries added to the list"
       }
     }
   }

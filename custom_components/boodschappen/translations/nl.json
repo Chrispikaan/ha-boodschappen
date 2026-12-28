@@ -9,12 +9,21 @@
           "aantal_bakjes": "Aantal bakjes",
           "telefoons": "Herinnering bij de winkel op",
           "zinnen": "Nederlandse zinnen voor Assist",
-          "zijbalk": "Boodschappen in de zijbalk"
+          "zijbalk": "Boodschappen in de zijbalk",
+          "personen": "Meestal koken voor",
+          "meld_op": "Meldingen sturen naar",
+          "meldingen": "Welke meldingen",
+          "meldtijd": "Tijd van de dagelijkse meldingen",
+          "kopie": "Elke dag een reservekopie"
         },
         "data_description": {
           "lijst": "Laat leeg voor een nieuwe, eigen lijst.",
           "telefoons": "Deze telefoons krijgen de lijst zodra ze een minuut in een zone zijn waarvan de naam met Winkel begint.",
-          "zinnen": "Bijvoorbeeld: wat eten we vandaag. Werkt zonder AI."
+          "zinnen": "Bijvoorbeeld: wat eten we vandaag. Werkt zonder AI.",
+          "personen": "Aantal personen dat bij elk gerecht vooraf is ingevuld. 0 is het aantal uit het recept.",
+          "meld_op": "Telefoons met de app van Home Assistant.",
+          "meldtijd": "Voor bakjes en ontdooien. De kookwekker meldt zich direct.",
+          "kopie": "Alleen als er iets is veranderd. De nieuwste veertien blijven bewaard in de map boodschappen_kopieen."
         }
       }
     }
@@ -28,12 +37,21 @@
           "aantal_bakjes": "Aantal bakjes",
           "telefoons": "Herinnering bij de winkel op",
           "zinnen": "Nederlandse zinnen voor Assist",
-          "zijbalk": "Boodschappen in de zijbalk"
+          "zijbalk": "Boodschappen in de zijbalk",
+          "personen": "Meestal koken voor",
+          "meld_op": "Meldingen sturen naar",
+          "meldingen": "Welke meldingen",
+          "meldtijd": "Tijd van de dagelijkse meldingen",
+          "kopie": "Elke dag een reservekopie"
         },
         "data_description": {
           "lijst": "Laat leeg voor een nieuwe, eigen lijst.",
           "telefoons": "Deze telefoons krijgen de lijst zodra ze een minuut in een zone zijn waarvan de naam met Winkel begint.",
-          "zinnen": "Bijvoorbeeld: wat eten we vandaag. Werkt zonder AI."
+          "zinnen": "Bijvoorbeeld: wat eten we vandaag. Werkt zonder AI.",
+          "personen": "Aantal personen dat bij elk gerecht vooraf is ingevuld. 0 is het aantal uit het recept.",
+          "meld_op": "Telefoons met de app van Home Assistant.",
+          "meldtijd": "Voor bakjes en ontdooien. De kookwekker meldt zich direct.",
+          "kopie": "Alleen als er iets is veranderd. De nieuwste veertien blijven bewaard in de map boodschappen_kopieen."
         }
       }
     }
@@ -70,6 +88,10 @@
         "voorraad_meenemen": {
           "name": "Vaste voorraad meenemen",
           "description": "Zet ook producten uit de vaste voorraad op de lijst."
+        },
+        "dag": {
+          "name": "Dag",
+          "description": "Onthoudt in de planning van deze dag dat de boodschappen op de lijst staan."
         }
       }
     },
@@ -146,6 +168,48 @@
           "name": "Gerechten",
           "description": "De regels onder gerechten uit het resultaat van exporteren."
         }
+      }
+    },
+    "product_toevoegen": {
+      "name": "Product op boodschappenlijst",
+      "description": "Zet een product op de lijst, of telt op als het er al staat.",
+      "fields": {
+        "product": {
+          "name": "Product",
+          "description": "Eventueel met een hoeveelheid ervoor."
+        }
+      }
+    },
+    "klaar_met_koken": {
+      "name": "Klaar met koken",
+      "description": "Doet de porties die over zijn in vrije bakjes en onthoudt dat je dit vandaag hebt gegeten.",
+      "fields": {
+        "gerecht": {
+          "name": "Gerecht",
+          "description": "Wat je hebt gekookt."
+        },
+        "vriezer": {
+          "name": "Vriezer",
+          "description": "Aantal porties voor de vriezer."
+        },
+        "koelkast": {
+          "name": "Koelkast",
+          "description": "Aantal porties voor de koelkast."
+        },
+        "nummers": {
+          "name": "Nummers",
+          "description": "Lijst met nummers van bakjes, eerst die voor de vriezer. Laat leeg voor de eerste vrije bakjes."
+        }
+      }
+    }
+  },
+  "selector": {
+    "meldingen": {
+      "options": {
+        "kooktimer": "Kookwekker is afgelopen",
+        "bakjes": "Bakje moet op",
+        "ontdooien": "Iets uit de vriezer halen voor morgen",
+        "herhaal": "Terugkerende boodschappen op de lijst gezet"
       }
     }
   }

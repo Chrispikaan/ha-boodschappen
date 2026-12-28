@@ -61,7 +61,17 @@ class BoodschappenLijst(TodoListEntity):
         self._attr_icon = icoon
         self._attr_entity_registry_visible_default = not verborgen
         self.entity_id = entity_id
+        self._sleutel = sleutel
         self._ververs()
+
+    async def async_added_to_hass(self) -> None:
+        """Volg wijzigingen die niet via deze entiteit lopen."""
+        self._opslag.melders[self._sleutel] = self._toon
+        self.async_on_remove(lambda: self._opslag.melders.pop(self._sleutel, None) and None)
+
+    def _toon(self) -> None:
+        self._ververs()
+        self.async_write_ha_state()
 
     def _ververs(self) -> None:
         self._attr_todo_items = [
@@ -77,8 +87,7 @@ class BoodschappenLijst(TodoListEntity):
 
     def _klaar(self) -> None:
         self._opslag.bewaar()
-        self._ververs()
-        self.async_write_ha_state()
+        self._toon()
 
     @staticmethod
     def _rij(item: TodoItem, uid: str) -> dict[str, Any]:

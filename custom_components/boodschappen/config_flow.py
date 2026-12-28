@@ -15,12 +15,19 @@ from homeassistant.helpers import entity_registry as er, selector
 
 from .const import (
     CONF_BAKJES,
+    CONF_KOPIE,
     CONF_LIJST,
+    CONF_MELD_OP,
+    CONF_MELDINGEN,
+    CONF_MELDTIJD,
+    CONF_PERSONEN,
     CONF_TELEFOONS,
     CONF_ZIJBALK,
     CONF_ZINNEN,
     DOMAIN,
+    MELDINGEN,
     STANDAARD_BAKJES,
+    STANDAARD_MELDTIJD,
 )
 
 SCHEMA = probatio.Schema(
@@ -32,11 +39,30 @@ SCHEMA = probatio.Schema(
             ),
             probatio.Coerce(int),
         ),
+        probatio.Required(CONF_PERSONEN, default=0): probatio.All(
+            selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0, max=20, step=1, mode=selector.NumberSelectorMode.BOX)
+            ),
+            probatio.Coerce(int),
+        ),
+        probatio.Optional(CONF_MELD_OP): selector.DeviceSelector(
+            selector.DeviceSelectorConfig(filter={"integration": "mobile_app"}, multiple=True)
+        ),
+        probatio.Required(CONF_MELDINGEN, default=MELDINGEN): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=MELDINGEN,
+                multiple=True,
+                mode=selector.SelectSelectorMode.LIST,
+                translation_key="meldingen",
+            )
+        ),
+        probatio.Required(CONF_MELDTIJD, default=STANDAARD_MELDTIJD): selector.TimeSelector(),
         probatio.Optional(CONF_TELEFOONS): selector.DeviceSelector(
             selector.DeviceSelectorConfig(filter={"integration": "mobile_app"}, multiple=True)
         ),
         probatio.Required(CONF_ZINNEN, default=True): selector.BooleanSelector(),
         probatio.Required(CONF_ZIJBALK, default=True): selector.BooleanSelector(),
+        probatio.Required(CONF_KOPIE, default=True): selector.BooleanSelector(),
     }
 )
 
