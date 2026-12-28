@@ -1,6 +1,6 @@
 /* Boodschappen-kaart deel 2: favorieten, looproute, vaste voorraad en weekplanning */
 window.BOODSCHAPPEN_DEEL2 = (Card, H) => {
-const { esc, hoofd, netjes, ontleed, zelfde, herken, schotel, leesBakje, PLEK, vandaag, iso, kort, plat, afd, alles } = H;
+const { esc, hoofd, netjes, ontleed, hoeveel, zelfde, herken, schotel, vaakGekocht, PLEK, vandaag, iso, kort, plat, afd, alles } = H;
 const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const maandag = (d) => plus(d, -((d.getDay() + 6) % 7));
 const vanIso = (s) => { const [j, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(j, m - 1, d); };
@@ -42,6 +42,7 @@ Card.extraCss = `
 .isug .chip.aan{background:var(--accent);color:var(--text-primary-color,#fff)}
 .mis{border:1px solid var(--rand);border-radius:12px;padding:10px 12px;display:grid;gap:8px;font-size:15px}
 .mis div{display:flex;flex-wrap:wrap;gap:8px}
+.bij-g{display:block;font-size:12px;color:var(--secondary-text-color)}
 .pextra{display:grid;gap:14px}.pextra:empty{display:none}
 .kopje{margin:0 0 6px;font-size:14px;color:var(--secondary-text-color)}
 `;
@@ -67,13 +68,7 @@ Object.assign(Card.prototype, {
       return l.sort((a, b) => (a.d[0] < b.d[0] ? 1 : -1)).slice(0, 300).map((x) => `${x.n}: ${x.d.join(" ")}`);
     });
   },
-  _vaak() {
-    const nu = vandaag();
-    return this._regels("Aankopen").map((r) => {
-      const k = r.lastIndexOf(":"), d = r.slice(k + 1).trim().split(" ").map((x) => (nu - new Date(2000 + +x.slice(0, 2), +x.slice(2, 4) - 1, +x.slice(4, 6))) / 864e5).filter((x) => x <= 180);
-      return { n: r.slice(0, k), keer: d.length, s: d.reduce((a, x) => a + Math.pow(0.5, x / 60), 0) }; // recente aankopen tellen zwaarder
-    }).filter((x) => x.keer >= 2).sort((a, b) => b.s - a.s).slice(0, 24).map((x) => x.n);
-  },
+  _vaak() { return vaakGekocht(this._regels("Aankopen")); },
   _kiesFavorieten(tegels) {
     const v = this._vaak(), rest = this.c.favorieten.filter((f) => !v.some((x) => zelfde(x, f)));
     return v.length ? `<h3><span>Koop je vaak</span></h3>${tegels(v)}<h3><span>Andere basisproducten</span></h3>${tegels(rest)}`
@@ -155,7 +150,7 @@ Object.assign(Card.prototype, {
   _status(e) {
     if (e.dag < iso(vandaag())) return "";
     if (e.bak) return `<small class="heb">${PLEK[e.bak.plek]} Bakje ${e.bak.nr} in de ${e.bak.plek}</small>`;
-    if (e.recept) return `<small>🍳 Koken voor ${e.pers || this._lees(e.recept).basis}${e.opl ? "<br>✓ Boodschappen op de lijst" : ""}</small>`;
+    if (e.recept) return `<small>🍳 Koken voor ${e.pers || this._pers(this._lees(e.recept))}${e.opl ? "<br>✓ Boodschappen op de lijst" : ""}</small>`;
     return "<small>Niet in een bakje</small>";
   },
   _tekenPlan() {
@@ -207,7 +202,7 @@ Object.assign(Card.prototype, {
     const a = [...bak.values()].filter((x) => past(x.naam)).map((x) => chip(x.naam, x.l.length > 1 ? ` (${x.l.length}×)` : "", PLEK[x.l[0].plek])).join(""), b = ger.filter(past).map((n) => chip(n, "", schotel(n))).join("");
     this.$(".pkeuze").innerHTML = (a ? `<p class="kopje">Heb je nog in een bakje</p><div class="keuze" style="margin-bottom:12px">${a}</div>` : "") + (b ? `<p class="kopje">Je gerechten</p><div class="keuze">${b}</div>` : "");
     const g = this._gerecht(q), heb = bak.has(q);
-    if (g && !f.pers) f.pers = this._lees(g).basis;
+    if (g && !f.pers) f.pers = this._pers(this._lees(g));
     this.$(".pextra").innerHTML = (heb && g ? `<div class="seg"><button data-a="pvers" data-v="" class="${f.vers ? "" : "aan"}">Uit een bakje</button><button data-a="pvers" data-v="1" class="${f.vers ? "aan" : ""}">Vers koken</button></div>` : "")
       + (g && (!heb || f.vers) ? `<div class="pers"><span>Koken voor</span><div class="stap"><button data-a="ppers" data-v="-1" aria-label="Minder personen">−</button><output>${f.pers}</output><button data-a="ppers" data-v="1" aria-label="Meer personen">+</button></div></div>` : "");
   },
@@ -229,18 +224,41 @@ Object.assign(Card.prototype, {
   },
   _tekenWinkel() {
     const n = this.pw.filter((x) => x.aan).length;
-    this._vel(`${KOP("Boodschappen voor deze week")}<p class="hint">Gerechten uit een bakje en je vaste voorraad worden overgeslagen.</p><div class="ingr">${this.pw.map((x, i) => `<div class="rij ${x.aan ? "" : "uit"}"><button class="vink" data-a="pwtik" data-v="${i}" role="checkbox" aria-checked="${x.aan}"><span class="bol ${x.aan ? "aan" : ""}">${x.aan ? '<ha-icon icon="mdi:check"></ha-icon>' : ""}</span><span class="nm">${esc(x.e.naam)}</span><span class="hv" style="padding-right:10px">${vanIso(x.e.dag).toLocaleDateString("nl-NL", { weekday: "short" })}, ${x.e.pers || this._lees(x.e.recept).basis} pers.</span></button></div>`).join("")}</div>
-      <button class="knop" style="flex:none" data-a="pwja" ${n ? "" : "disabled"}>Zet op de boodschappenlijst</button>`);
+    this._vel(`${KOP("Boodschappen voor deze week")}<p class="hint">Gerechten uit een bakje worden overgeslagen. Hierna zie je alle producten bij elkaar.</p><div class="ingr">${this.pw.map((x, i) => `<div class="rij ${x.aan ? "" : "uit"}"><button class="vink" data-a="pwtik" data-v="${i}" role="checkbox" aria-checked="${x.aan}"><span class="bol ${x.aan ? "aan" : ""}">${x.aan ? '<ha-icon icon="mdi:check"></ha-icon>' : ""}</span><span class="nm">${esc(x.e.naam)}</span><span class="hv" style="padding-right:10px">${vanIso(x.e.dag).toLocaleDateString("nl-NL", { weekday: "short" })}, ${x.e.pers || this._pers(this._lees(x.e.recept))} pers.</span></button></div>`).join("")}</div>
+      <button class="knop" style="flex:none" data-a="pwverder" ${n ? "" : "disabled"}>Verder</button>`);
   },
   _a_pwtik(i) { this.pw[+i].aan = !this.pw[+i].aan; this._tekenWinkel(); },
+  /* alles bij elkaar opgeteld, zodat je in één keer kunt nalopen wat je al hebt */
+  _a_pwverder() {
+    const l = [];
+    this.pw.filter((x) => x.aan).forEach(({ e }) => {
+      const r = this._lees(e.recept), factor = (e.pers || this._pers(r)) / r.basis;
+      r.ingr.forEach((t) => {
+        const p = ontleed(t); let x = l.find((y) => zelfde(y.naam, p.naam));
+        if (!x) l.push((x = { naam: p.naam, hv: {}, bij: new Set() }));
+        x.bij.add(e.naam); if (p.n != null) x.hv[p.e] = (x.hv[p.e] || 0) + p.n * factor;
+      });
+    });
+    const vast = this._inHuis(l.map((x) => x.naam));
+    this.po = l.map((x, i) => ({ ...x, afd: herken(x.naam).a, aan: !vast.has(i) })); const v = this._volgorde();
+    this.po.sort((a, b) => v.indexOf(a.afd) - v.indexOf(b.afd)); this._tekenOverzicht();
+  },
+  _tekenOverzicht() {
+    const n = this.po.filter((x) => x.aan).length, sc = this.$(".ingr")?.scrollTop || 0;
+    this._vel(`${KOP("Wat heb je al in huis?")}<p class="hint">Alles voor deze week bij elkaar opgeteld. Tik uit wat je nog hebt.${this.po.length > n ? " Je vaste voorraad staat al uit." : ""}</p><div class="ingr">${this.po.map((x, i) => `<div class="rij ${x.aan ? "" : "uit"}"><button class="vink" data-a="potik" data-v="${i}" role="checkbox" aria-checked="${x.aan}"><span class="bol ${x.aan ? "aan" : ""}">${x.aan ? '<ha-icon icon="mdi:check"></ha-icon>' : ""}</span><span class="em" aria-hidden="true">${herken(x.naam).e}</span><span class="nm">${esc(hoofd(x.naam))}<small class="bij-g">${esc([...x.bij].join(", "))}</small></span><span class="hv" style="padding-right:10px">${Object.entries(x.hv).map(([e, v]) => hoeveel(v, e)).join(" + ")}</span></button></div>`).join("")}</div>
+      <div class="knoppen"><button class="knop licht" style="flex:0 1 auto" data-a="pwterug">Terug</button><button class="knop" data-a="pwja">${n ? `Zet ${n} ${n === 1 ? "product" : "producten"} op de lijst` : "Klaar, alles in huis"}</button></div>`);
+    this.$(".ingr").scrollTop = sc;
+  },
+  _a_potik(i) { this.po[+i].aan = !this.po[+i].aan; this._tekenOverzicht(); },
+  _a_pwterug() { this._tekenWinkel(); },
   _a_pwja(_, knop) {
-    knop.disabled = true; const l = this.pw.filter((x) => x.aan).map((x) => x.e);
+    knop.disabled = true; const l = this.pw.filter((x) => x.aan).map((x) => x.e), overslaan = this.po.filter((x) => !x.aan).map((x) => x.naam);
     this._plan(async () => {
       for (const e of l) {
-        await this._h.callService("boodschappen", "gerecht_op_lijst", { gerecht: e.recept.summary, personen: e.pers || this._lees(e.recept).basis }, undefined, true, true);
-        e.opl = true; this.pw = this.pw.filter((x) => x.e !== e); await this._bewaarEv(e);
+        await this._h.callService("boodschappen", "gerecht_op_lijst", { gerecht: e.recept.summary, personen: e.pers || this._pers(this._lees(e.recept)), overslaan, voorraad_meenemen: true, dag: e.dag }, undefined, true, true);
+        e.opl = true; this.pw = this.pw.filter((x) => x.e !== e);
       }
-    }, "De boodschappen staan op je lijst");
+    }, "De boodschappen staan op je lijst").finally(() => (knop.disabled = false));
   },
 });
 
@@ -261,6 +279,7 @@ const zoek = (naam, max) => {
     return [s, w];
   }).filter((x) => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1].length - b[1].length).slice(0, max).map((x) => x[1]);
 };
+Card.zoek = zoek;
 const bekend = (naam) => herken(naam).a < afd().length;
 const vervang = (regel, w) => { const t = regel.trimEnd(), n = ontleed(t).naam; return t.slice(0, t.length - n.length) + w; };
 const chip = (actie, v, w, aan) => `<button type="button" class="chip ${aan ? "aan" : ""}" data-a="${actie}" data-v="${esc(v)}">${herken(w).e} ${esc(w)}</button>`;

@@ -1,6 +1,7 @@
 """Boodschappen: boodschappenlijst, recepten, weekmenu, bakjes en kooktimers."""
 
-from dataclasses import dataclass
+import asyncio
+from dataclasses import dataclass, field
 import hashlib
 from pathlib import Path
 from typing import Any
@@ -21,10 +22,12 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
 from .acties import registreer_acties
+from .api import registreer_api
 from .const import (
     AANTAL_TIMERS,
     CONF_BAKJES,
     CONF_LIJST,
+    CONF_PERSONEN,
     CONF_TELEFOONS,
     CONF_ZIJBALK,
     CONF_ZINNEN,
@@ -33,6 +36,9 @@ from .const import (
     PLATFORMS,
     STANDAARD_BAKJES,
 )
+from .fotos import FotoTonen, FotoUpload
+from .kopie import KopieBestand
+from .meldingen import start as start_meldingen
 from .opslag import Opslag
 from .productnamen import Productnamen
 from .timers import Kooktimers
@@ -43,7 +49,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 URL = f"/{DOMAIN}_bestanden"
 MAP = Path(__file__).parent / "frontend"
-KAART = ("producten.js", "kaart.js", "deel2.js", "kaartjes.js")
+KAART = ("producten.js", "kaart.js", "deel2.js", "deel3.js", "kaartjes.js")
 
 
 @dataclass
@@ -54,6 +60,7 @@ class Gegevens:
     timers: Kooktimers
     ids: dict[str, str]
     producten: Productnamen
+    slot: asyncio.Lock = field(default_factory=asyncio.Lock)  # één wijziging van de lijst tegelijk
 
 
 type BoodschappenConfigEntry = ConfigEntry[Gegevens]
@@ -72,6 +79,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await hass.http.async_register_static_paths([StaticPathConfig(URL, str(MAP), True)])
     websocket_api.async_register_command(hass, ws_info)
     registreer_acties(hass)
+    registreer_api(hass)
+    for scherm in (FotoUpload, FotoTonen, KopieBestand):
+        hass.http.register_view(scherm)
     return True
 
 
@@ -105,6 +115,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BoodschappenConfigEntry)
         opslag.gedeeld = sorted({*opslag.gedeeld, *nieuw})
         opslag.bewaar()
 
+    entry.async_on_unload(start_meldingen(hass, entry))
     timers.hervat()
     entry.async_on_unload(timers.stop_wekkers)
 
@@ -182,6 +193,7 @@ def ws_info(
             **{k: ids[k] for k in (*LIJSTEN, "kalender")},
             "timers": [ids[f"timer_{nr}"] for nr in range(1, AANTAL_TIMERS + 1)],
             "aantal_bakjes": int(entry.options.get(CONF_BAKJES, STANDAARD_BAKJES)),
+            "personen": int(entry.options.get(CONF_PERSONEN) or 0),
             "pagina": f"/{DOMAIN}" if entry.options.get(CONF_ZIJBALK, True) else None,
         },
     )

@@ -1,7 +1,6 @@
 """Stuur de boodschappenlijst naar een telefoon die bij de winkel aankomt."""
 
 import datetime as dt
-import logging
 
 from homeassistant.core import (
     CALLBACK_TYPE,
@@ -10,13 +9,12 @@ from homeassistant.core import (
     HomeAssistant,
     callback,
 )
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
 from .acties import lees_lijst
-from .const import CONF_ZIJBALK, WINKEL_WACHT, WINKEL_ZONE
-
-_LOGGER = logging.getLogger(__name__)
+from .const import WINKEL_WACHT, WINKEL_ZONE
+from .meldingen import pagina, stuur
 
 
 def _is_winkel(stand: str) -> bool:
@@ -64,11 +62,6 @@ def volg_telefoons(hass: HomeAssistant, telefoons: list[str]) -> CALLBACK_TYPE:
 
 async def _meld(hass: HomeAssistant, apparaat: str) -> None:
     """Stuur de lijst als er iets op staat."""
-    from homeassistant.components.mobile_app.util import (  # noqa: PLC0415
-        get_notify_service,
-        webhook_id_from_device_id,
-    )
-
     from . import geladen  # noqa: PLC0415
 
     if not (entry := geladen(hass)):
@@ -76,20 +69,14 @@ async def _meld(hass: HomeAssistant, apparaat: str) -> None:
     items = [i["summary"] for i in await lees_lijst(hass, entry.runtime_data.ids["lijst"])]
     if not items:
         return
-    webhook = webhook_id_from_device_id(hass, apparaat)
-    dienst = get_notify_service(hass, webhook) if webhook else None
-    if not dienst:
-        naam = (d := dr.async_get(hass).async_get(apparaat)) and d.name
-        _LOGGER.warning("Kan geen melding sturen naar %s: zet meldingen aan in de app", naam or apparaat)
-        return
     tekst = ", ".join(items)
-    pagina = "/boodschappen" if entry.options.get(CONF_ZIJBALK, True) else "/"
-    await hass.services.async_call(
-        "notify",
-        dienst,
+    url = pagina(entry)
+    await stuur(
+        hass,
+        apparaat,
         {
             "title": f"Je hebt nog boodschappen ({len(items)})",
             "message": tekst if len(tekst) <= 250 else tekst[:247] + "...",
-            "data": {"group": "boodschappen", "url": pagina, "clickAction": pagina},
+            "data": {"group": "boodschappen", "url": url, "clickAction": url},
         },
     )

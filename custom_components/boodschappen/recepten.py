@@ -76,11 +76,30 @@ def zelfde(a: str, b: str) -> bool:
 
 def lees_recept(tekst: str | None) -> tuple[int, list[str]]:
     """Geef het aantal personen en de ingrediënten uit de omschrijving van een gerecht."""
-    deel = re.split(r"^\s*(?:Bereiding|Timers):?\s*$", tekst or "", maxsplit=1, flags=re.IGNORECASE | re.MULTILINE)[0]
+    deel = re.split(r"^\s*(?:Bereiding|Timers|Info):?\s*$", tekst or "", maxsplit=1, flags=re.IGNORECASE | re.MULTILINE)[0]
     regels = [r.strip() for r in deel.splitlines() if r.strip()]
     if regels and (m := re.match(r"([0-9]+) *(?:personen|persoon|pers)", regels[0], re.IGNORECASE)):
         return max(1, int(m[1])), regels[1:]
     return 4, regels
+
+
+INFO = re.compile(r"^\s*Info:?\s*$", re.IGNORECASE | re.MULTILINE)
+INFO_VELDEN = ("Foto", "Sterren", "Gegeten", "Bron")
+
+
+def lees_info(tekst: str | None) -> dict[str, str]:
+    """Wat er onder 'Info:' staat: foto, sterren, laatst gegeten en bron."""
+    delen = INFO.split(tekst or "", maxsplit=1)
+    paren = (r.split(":", 1) for r in (delen[1] if len(delen) > 1 else "").splitlines() if ":" in r)
+    return {k.strip(): v.strip() for k, v in paren if k.strip() in INFO_VELDEN and v.strip()}
+
+
+def zet_info(tekst: str | None, **velden: str | None) -> str:
+    """Wijzig velden onder 'Info:' en laat de rest van het recept staan. None haalt een veld weg."""
+    info = {**lees_info(tekst), **velden}
+    recept = INFO.split(tekst or "", maxsplit=1)[0].rstrip()
+    regels = [f"{k}: {info[k]}" for k in INFO_VELDEN if info.get(k)]
+    return recept + ("\n\nInfo:\n" + "\n".join(regels) if regels else "")
 
 
 def maak_plan(

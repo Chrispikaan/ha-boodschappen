@@ -1,4 +1,4 @@
-/* Boodschappen-kaart: lijst, gerechten, bakjes en kooktimers (planning, favorieten en voorraad staan in deel2.js) */
+/* Boodschappen-kaart: lijst, gerechten, bakjes en kooktimers (planning, favorieten en voorraad staan in deel2.js; stap voor stap koken, foto's en reservekopie in deel3.js) */
 const OVERIG = { n: "Zonder afdeling", e: "🛒" };
 let AFD = [], WOORDEN = [], ALLES = [], PROD = new Map(), PLAT = new Map(), CACHE = new Map();
 const plat = (s) => s.toLowerCase().replace(/[\s\-'’]/g, "");
@@ -63,6 +63,34 @@ function herken(naam) {
 const SCHOTEL = [["spaghetti|pasta|macaroni|lasagne|penne|tagliatelle|ravioli|bolognese", "🍝"], ["pannenkoek|poffertje", "🥞"], ["pizza", "🍕"], ["soep", "🍲"], ["stamppot|hutspot|boerenkool|zuurkool|stoof", "🥘"], ["burger", "🍔"], ["taco|nacho", "🌮"], ["wrap|burrito|fajita", "🌯"], ["curry|kerrie|korma|tikka", "🍛"], ["nasi|rijst|risotto|paella", "🍚"], ["bami|noodle|noedel|ramen|wok|mie\\b", "🍜"], ["salade", "🥗"], ["sushi", "🍣"], ["shoarma|falafel|pita|gyros", "🥙"], ["friet|patat", "🍟"], ["omelet|eieren|shakshuka", "🍳"], ["kip", "🍗"], ["zalm|vis|kabeljauw|tonijn", "🐟"], ["garna|gamba", "🦐"], ["taart|cake", "🍰"], ["quiche", "🥧"], ["aardappel|gratin", "🥔"], ["biefstuk|vlees|gehakt|sparerib", "🥩"], ["vega|groente", "🥦"]].map(([a, b]) => [new RegExp(a, "i"), b]);
 const schotel = (n) => (SCHOTEL.find((x) => x[0].test(n)) || [0, "🍽️"])[1];
 
+/* eigen foto bij een gerecht; de naam komt van de integratie */
+const fotoUrl = (naam) => (/^[0-9a-f]{32}\.jpg$/.test(naam || "") ? `/api/boodschappen/foto/${naam}` : null);
+const sterren = (n) => (n > 0 ? "★".repeat(n) + "☆".repeat(5 - n) : "");
+/* gerecht uit de takenlijst: personen, ingrediënten, bereiding, timers en info */
+function leesGerecht(g) {
+  const d = { ingr: [], stappen: [], timers: [], info: {} }; let deel = "ingr", basis = 4;
+  (g.description || "").split("\n").map(netjes).filter(Boolean).forEach((r, i) => {
+    const m = i === 0 && r.match(/^([0-9]+) *(?:personen|persoon|pers)/i);
+    if (m) basis = Math.max(1, +m[1]);
+    else if (/^bereiding:?$/i.test(r)) deel = "stappen";
+    else if (/^timers:?$/i.test(r)) deel = "timers";
+    else if (/^info:?$/i.test(r)) deel = "info";
+    else if (deel === "stappen") d.stappen.push(r.replace(/^\d+[.)]\s+/, ""));
+    else if (deel === "timers") { const t = r.match(/^(.+): *([0-9]+(?:[.,][0-9]+)?) *min/i); if (t) d.timers.push({ naam: t[1].trim(), min: parseFloat(t[2].replace(",", ".")) }); }
+    else if (deel === "info") { const t = r.match(/^(Foto|Sterren|Gegeten|Bron): *(.+)$/); if (t) d.info[t[1].toLowerCase()] = t[1] === "Sterren" ? Math.min(5, Math.max(0, parseInt(t[2]) || 0)) : t[2]; }
+    else d.ingr.push(r);
+  });
+  return { basis, ...d };
+}
+/* wat je op twee of meer dagen hebt gekocht; recente aankopen tellen zwaarder */
+function vaakGekocht(regels) {
+  const nu = vandaag();
+  return regels.map((r) => {
+    const k = r.lastIndexOf(":"), d = r.slice(k + 1).trim().split(" ").map((x) => (nu - new Date(2000 + +x.slice(0, 2), +x.slice(2, 4) - 1, +x.slice(4, 6))) / 864e5).filter((x) => x <= 180);
+    return { n: r.slice(0, k), keer: d.length, s: d.reduce((a, x) => a + Math.pow(0.5, x / 60), 0) };
+  }).filter((x) => x.keer >= 2).sort((a, b) => b.s - a.s).slice(0, 24).map((x) => x.n);
+}
+
 /* ---------- bakjes: "Bakje 3: Macaroni (vriezer, 25-12-2026)" ---------- */
 const BRE = /^bakje\s+(\d+)\s*:\s*(.+?)(?:\s*\((vriezer|koelkast)(?:,\s*(\d{1,2})-(\d{1,2})-(\d{4}))?\))?$/i;
 const PLEK = { vriezer: "❄️", koelkast: "🧊" };
@@ -99,15 +127,19 @@ function timers(h) {
 const sein = (h) => (INFO?.timers || []).map((id) => h.states[id]?.last_updated || "").join("|");
 const timerRij = (t) => `<div class="tm ${t.st}"><span class="tn">${t.st === "klaar" ? "🔔" : "⏲️"} ${esc(t.naam)}</span><b class="tt" data-t="${t.i}">${t.st === "klaar" ? "Klaar!" : klok(t.rest)}</b>${t.st === "klaar" ? `<button data-a="tstop" data-v="${t.i}" class="tok">OK</button>` : `<button data-a="tpauze" data-v="${t.i}" aria-label="${t.st === "pauze" ? "Verder" : "Pauze"}"><ha-icon icon="mdi:${t.st === "pauze" ? "play" : "pause"}"></ha-icon></button><button data-a="tstop" data-v="${t.i}" aria-label="Stop timer"><ha-icon icon="mdi:close"></ha-icon></button>`}<i data-b="${t.i}" style="width:${t.duur ? Math.min(100, Math.max(0, (t.rest / t.duur) * 100)) : 0}%"></i></div>`;
 const timerActie = (h, wat, i) => h.callService("boodschappen", wat === "stop" ? "kooktimer_stoppen" : "kooktimer_pauzeren", { nummer: +i });
-const MINUTEN = [3, 5, 10, 15, 20, 30];
-const leesMinuten = (v) => { const l = String(v ?? "").split(/[,;\s]+/).map(Number).filter((n) => n > 0 && n <= 1440); return l.length ? [...new Set(l)].slice(0, 12) : [3, 5, 10, 15]; };
+const MINUTEN = [3, 5, 10, 15, 20, 30].map((min) => ({ naam: "", min }));
+/* "3, 5, 10" of met een naam: "Eieren 7, Rijst 12" */
+const leesMinuten = (v) => {
+  const t = String(v ?? ""), l = t.split(/[a-z]/i.test(t) ? /[,;\n]+/ : /[,;\s]+/).map((x) => { const m = x.trim().match(/^(.*?)[\s:]*(\d+(?:\.\d+)?)\s*(?:m|min|minuten|minuut)?\.?$/i); return m && { naam: m[1].trim().slice(0, 100), min: +m[2] }; }).filter((x) => x && x.min > 0 && x.min <= 1440);
+  return l.length ? l.filter((x, i) => l.findIndex((y) => y.naam === x.naam && y.min === x.min) === i).slice(0, 12) : [3, 5, 10, 15].map((min) => ({ naam: "", min }));
+};
 /* knoppen om meteen een timer te starten, met een formulier voor een eigen naam en tijd */
-const startVak = (minuten, open) => `<div class="snel"><div class="sk">${minuten.map((m) => `<button type="button" data-a="tsnel" data-v="${m}">${m} min</button>`).join("")}${open ? "" : '<button type="button" data-a="tanders">Anders…</button>'}</div>
+const startVak = (minuten, open) => `<div class="snel"><div class="sk">${minuten.map((m) => `<button type="button" data-a="tsnel" data-v="${m.min}" data-n="${esc(m.naam)}">${m.naam ? `${esc(m.naam)} <small>${String(m.min).replace(".", ",")} min</small>` : `${String(m.min).replace(".", ",")} min`}</button>`).join("")}${open ? "" : '<button type="button" data-a="tanders">Anders…</button>'}</div>
   <form ${open ? "" : "hidden"}><input class="sn" maxlength="100" placeholder="Waarvoor? Bijv. eieren" aria-label="Naam van de timer"><input class="sm" inputmode="decimal" placeholder="min" aria-label="Minuten"><button aria-label="Timer starten"><ha-icon icon="mdi:play"></ha-icon></button></form></div>`;
-async function snelStart(root, h, min) {
+async function snelStart(root, h, min, vast) {
   const naam = root.querySelector(".sn"), veld = root.querySelector(".sm"), m = min ?? parseFloat(veld.value.replace(",", "."));
   if (!(m > 0 && m <= 1440)) throw new Error("Vul het aantal minuten in");
-  await h.callService("boodschappen", "kooktimer_starten", { naam: netjes(naam.value) || `${String(m).replace(".", ",")} minuten`, minuten: m }, undefined, false);
+  await h.callService("boodschappen", "kooktimer_starten", { naam: vast || netjes(naam.value) || `${String(m).replace(".", ",")} minuten`, minuten: m }, undefined, false);
   naam.value = veld.value = "";
 }
 function tik(root, h) {
@@ -309,7 +341,9 @@ class BoodschappenCard extends HTMLElement {
     window.addEventListener("resize", this._maat);
     requestAnimationFrame(this._maat); setTimeout(this._maat, 600);
     if (this._h) this._start();
-    const doel = location.hash.slice(1); if (["lijst", "gerechten", "planning", "bakjes"].includes(doel)) setTimeout(() => this._h && this._a_tab(doel), 0);
+    // #planning opent een tabblad, #planning/dag/2026-12-30 ook meteen het juiste scherm
+    const [tab, ...doel] = location.hash.slice(1).split("/").map((x) => { try { return decodeURIComponent(x); } catch { return ""; } });
+    if (["lijst", "gerechten", "planning", "bakjes"].includes(tab)) setTimeout(() => { if (!this._h) return; this._a_tab(tab); if (doel.length > 1) { this._doel = doel; history.replaceState(history.state, "", `${location.pathname}${location.search}#${tab}`); this._naarDoel?.(); } }, 0);
     this._tik = setInterval(() => { if (this._h) { tik(this.shadowRoot, this._h); this._planTik(); } }, 1000);
     this._data = () => { laadProducten(); this._tekenLijst(); this._tekenKies(); };
     window.addEventListener("boodschappen-data", this._data);
@@ -339,9 +373,9 @@ class BoodschappenCard extends HTMLElement {
     };
     this._subs = [
       sub(this.c.lijst, (i) => { this.items = i; this.tijdelijk = {}; this._tekenLijst(); this._tekenKies(); }),
-      sub(this.c.gerechten, (i) => { this.ger = i; this._tekenGerechten(); this._tekenPlan(); }),
+      sub(this.c.gerechten, (i) => { this.ger = i; this._tekenGerechten(); this._tekenPlan(); this._naarDoel?.(); }),
       sub(this.c.instellingen, (i) => { this.inst = i; this._tekenLijst(); this._tekenKies(); }),
-      sub(this.c.bakjes, (i) => { this.bakItems = i; this._tekenBakjes(); this._tekenPlan(); }),
+      sub(this.c.bakjes, (i) => { this.bakItems = i; this._tekenBakjes(); this._tekenPlan(); this._naarDoel?.(); }),
     ];
   }
   $(s) { return this.shadowRoot.querySelector(s); }
@@ -467,22 +501,11 @@ class BoodschappenCard extends HTMLElement {
   _a_bewaar() { const u = this._uid, t = netjes(this.$(".w").value); if (!t) return; this._sluit(); this._doe(() => this._svc("update_item", { item: u, rename: t })); }
 
   /* ---------- gerechten ---------- */
-  _lees(g) {
-    const d = { ingr: [], stappen: [], timers: [] }; let deel = "ingr", basis = 4;
-    (g.description || "").split("\n").map(netjes).filter(Boolean).forEach((r, i) => {
-      const m = i === 0 && r.match(/^([0-9]+) *(?:personen|persoon|pers)/i);
-      if (m) basis = +m[1];
-      else if (/^bereiding:?$/i.test(r)) deel = "stappen";
-      else if (/^timers:?$/i.test(r)) deel = "timers";
-      else if (deel === "stappen") d.stappen.push(r.replace(/^\d+[.)]\s+/, ""));
-      else if (deel === "timers") { const t = r.match(/^(.+): *([0-9]+(?:[.,][0-9]+)?) *min/i); if (t) d.timers.push({ naam: t[1].trim(), min: parseFloat(t[2].replace(",", ".")) }); }
-      else d.ingr.push(r);
-    });
-    return { basis, ...d };
-  }
+  _lees(g) { return leesGerecht(g); }
+  _pers(l) { return this.c.personen || l.basis; }
   _a_open(uid) {
     const g = this.ger.find((x) => x.uid === uid); if (!g) return;
-    const l = this._lees(g); this.g = { uid, naam: g.summary, ...l, pers: l.basis, uit: this._inHuis(l.ingr), af: new Set(), tab: "lijst" }; this._tekenGerecht();
+    const l = this._lees(g); this.g = { uid, naam: g.summary, ...l, pers: this._pers(l), uit: this._inHuis(l.ingr), af: new Set(), tab: "lijst" }; this._tekenGerecht();
   }
   _a_pers(d) { this.g.pers = Math.min(50, Math.max(1, this.g.pers + +d)); this._tekenGerecht(); }
   _a_ing(i) { const s = this.g.uit; s.has(+i) ? s.delete(+i) : s.add(+i); this._tekenGerecht(); }
@@ -494,9 +517,9 @@ class BoodschappenCard extends HTMLElement {
     const pers = `<div class="pers"><span>Aantal personen</span><div class="stap"><button data-a="pers" data-v="-1" aria-label="Minder personen">−</button><output>${g.pers}</output><button data-a="pers" data-v="1" aria-label="Meer personen">+</button></div></div>`;
     if (g.tab === "koken") {
       const vs = this.$(".vs")?.scrollTop || 0;
-      this._vel(`${kop}<div class="vs">${g.timers.length ? '<h4>Timers</h4><div class="ktimers"></div>' : ""}
+      this._vel(`${kop}<div class="vs">${this._infoVak(g)}${g.timers.length ? '<h4>Timers</h4><div class="ktimers"></div>' : ""}
         <h4>Bereiding</h4>${g.stappen.length ? `<div class="stappen">${g.stappen.map((t, i) => `<button data-a="stap" data-v="${i}" class="${g.af.has(i) ? "af" : ""}"><b>${g.af.has(i) ? "✓" : i + 1}</b><span>${esc(t)}</span></button>`).join("")}</div>` : '<p class="hint">Nog geen bereiding ingevuld. Tik op het potlood om stappen en timers toe te voegen.</p>'}
-        <h4>Dit heb je nodig</h4>${pers}<ul class="nodig">${g.ingr.map((t) => { const [h, n] = hoev(t); return `<li>${herken(n).e} <b>${h}</b> ${esc(n)}</li>`; }).join("")}</ul></div><button class="knop licht" style="flex:none" data-a="bdoe">❄️ Restjes in een bakje doen</button>`, true);
+        <h4>Dit heb je nodig</h4>${pers}<ul class="nodig">${g.ingr.map((t) => { const [h, n] = hoev(t); return `<li>${herken(n).e} <b>${h}</b> ${esc(n)}</li>`; }).join("")}</ul></div><div class="knoppen">${g.stappen.length ? '<button class="knop licht" data-a="kstart">Stap voor stap</button>' : ""}<button class="knop" data-a="klaar">Klaar met koken</button></div>`, true);
       this.$(".vs").scrollTop = vs; this._tekenTimers(); return;
     }
     const rijen = g.ingr.map((t, i) => {
@@ -602,11 +625,11 @@ class BoodschappenCard extends HTMLElement {
       this._toast(`${g.naam} voor ${g.pers} staat op de lijst`);
     });
   }
-  _a_nieuwgerecht() { this.g = { uid: null, naam: "", basis: 4, ingr: [], stappen: [], timers: [] }; this._a_bewerk(); }
+  _a_nieuwgerecht() { this.g = { uid: null, naam: "", basis: 4, ingr: [], stappen: [], timers: [], info: {} }; this._a_bewerk(); }
   _a_bewerk() {
     const g = this.g;
     this._vel(`<div class="kop"><span>${g.uid ? "Gerecht bewerken" : "Nieuw gerecht"}</span><button data-a="sluit" aria-label="Sluiten"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="vs">
-      <label>Naam<input class="gn" value="${esc(g.naam)}" placeholder="Bijv. Macaroni"></label>
+      <label>Naam<input class="gn" maxlength="100" value="${esc(g.naam)}" placeholder="Bijv. Macaroni"></label>
       <label>Recept is voor hoeveel personen?<input class="gp" type="number" inputmode="numeric" min="1" max="50" value="${g.basis}"></label>
       <label>Ingrediënten, één per regel<textarea class="gi" placeholder="500 g gehakt&#10;2 uien&#10;1 blik tomatenblokjes">${esc(g.ingr.join("\n"))}</textarea></label>
       <label>Bereiding, één stap per regel<textarea class="gb" placeholder="Snijd de uien fijn&#10;Bak het gehakt rul&#10;Kook de pasta">${esc(g.stappen.join("\n"))}</textarea></label>
@@ -628,7 +651,7 @@ class BoodschappenCard extends HTMLElement {
     const stappen = this.$(".gb").value.split("\n").map(netjes).filter(Boolean), rij = this._rijen().filter((x) => x.naam || x.min);
     if (rij.some((x) => !x.naam || !(x.min > 0) || x.min > 1440)) return this._toast("Vul bij elke timer een naam en het aantal minuten in");
     if (new Set(rij.map((x) => x.naam)).size !== rij.length) return this._toast("Geef elke timer een eigen naam");
-    const description = `${pers} personen\n${ingr.join("\n")}` + (stappen.length ? `\n\nBereiding:\n${stappen.join("\n")}` : "") + (rij.length ? `\n\nTimers:\n${rij.map((x) => `${x.naam}: ${String(x.min).replace(".", ",")} min`).join("\n")}` : ""), t = { entity_id: this.c.gerechten };
+    const description = `${pers} personen\n${ingr.join("\n")}` + (stappen.length ? `\n\nBereiding:\n${stappen.join("\n")}` : "") + (rij.length ? `\n\nTimers:\n${rij.map((x) => `${x.naam}: ${String(x.min).replace(".", ",")} min`).join("\n")}` : "") + this._infoTekst(g), t = { entity_id: this.c.gerechten };
     try {
       if (g.uid) await this._h.callService("todo", "update_item", { item: g.uid, ...(naam !== g.naam ? { rename: naam } : {}), description }, t);
       else await this._h.callService("todo", "add_item", { item: naam, description }, t);
@@ -653,8 +676,8 @@ class BoodschappenCard extends HTMLElement {
     this.$(".snel form").addEventListener("submit", (e) => { e.preventDefault(); this._a_tsnel(); });
     this._tekenTimers();
   }
-  async _a_tsnel(m) {
-    try { await snelStart(this.$(".snel"), this._h, m === undefined ? undefined : +m); this.shadowRoot.activeElement?.blur(); }
+  async _a_tsnel(m, knop) {
+    try { await snelStart(this.$(".snel"), this._h, m === undefined ? undefined : +m, knop?.dataset.n); this.shadowRoot.activeElement?.blur(); }
     catch (e) { this._toast(e?.message || "Timer starten niet gelukt"); }
   }
   _vel(h, breed) { this.$(".dlg").innerHTML = `<div class="laag"><div class="vel ${breed ? "breed" : ""}" role="dialog" aria-modal="true">${h}</div></div>`; }
@@ -702,11 +725,6 @@ class BoodschappenCard extends HTMLElement {
     this.$(".kies").innerHTML = h;
     if (this.$(".chips")) this.$(".chips").scrollLeft = oud;
   }
-  _tekenGerechten() {
-    const l = [...(this.ger || [])].sort((a, b) => a.summary.localeCompare(b.summary, "nl"));
-    this.$(".gerechten").innerHTML = l.map((g) => { const r = this._lees(g); return `<button class="gerecht" data-a="open" data-v="${esc(g.uid)}"><span class="em" aria-hidden="true">${schotel(g.summary)}</span><span>${esc(g.summary)}<small>${r.ingr.length} ingrediënten${r.stappen.length ? " · met recept" : ""}</small></span></button>`; }).join("")
-      + `<button class="gerecht plus" data-a="nieuwgerecht"><ha-icon icon="mdi:plus"></ha-icon>Nieuw gerecht</button><button class="gerecht plus" data-a="timers"><ha-icon icon="mdi:timer-outline"></ha-icon>Kooktimer</button>`;
-  }
 }
 /* verberg een kaart zo dat ook het dashboard de ruimte vrijgeeft */
 function toon(kaart, zichtbaar) {
@@ -727,7 +745,7 @@ class KooktimersCard extends HTMLElement {
       this.shadowRoot.addEventListener("click", (e) => {
         const b = e.target.closest("[data-a]"), a = b?.dataset.a;
         if (a === "tstop" || a === "tpauze") this._doe(timerActie(this._h, a === "tstop" ? "stop" : "pauze", b.dataset.v));
-        if (a === "tsnel") this._doe(snelStart(this.shadowRoot, this._h, +b.dataset.v));
+        if (a === "tsnel") this._doe(snelStart(this.shadowRoot, this._h, +b.dataset.v, b.dataset.n));
         if (a === "tanders") { const f = this.shadowRoot.querySelector(".snel form"); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input").focus(); }
       });
     }
@@ -763,25 +781,33 @@ class KooktimersCard extends HTMLElement {
   getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
   static getStubConfig() { return { starten: false, verbergen: true }; }
   static getConfigForm() {
-    const naam = { titel: "Titel", starten: "Knoppen om een timer te starten", minuten: "Minuten op de knoppen", verbergen: "Verbergen als er geen timer loopt" };
-    const uitleg = { minuten: "Bijvoorbeeld: 3, 5, 10, 15", verbergen: "In de bewerkstand blijft de kaart wel zichtbaar." };
+    const naam = { titel: "Titel", starten: "Knoppen om een timer te starten", minuten: "Knoppen, in minuten", verbergen: "Verbergen als er geen timer loopt" };
+    const uitleg = { minuten: "Bijvoorbeeld: 3, 5, 10 of met een naam: Eieren 7, Rijst 12", verbergen: "In de bewerkstand blijft de kaart wel zichtbaar." };
     return {
       schema: [{ name: "titel", selector: { text: {} } }, { name: "starten", selector: { boolean: {} } }, { name: "minuten", selector: { text: {} } }, { name: "verbergen", selector: { boolean: {} } }],
       computeLabel: (x) => naam[x.name], computeHelper: (x) => uitleg[x.name],
     };
   }
 }
+class KookwekkerCard extends KooktimersCard {
+  static getStubConfig() { return { titel: "Kookwekker", starten: true, minuten: "Eieren 7, 5, 10, 15", verbergen: false }; }
+}
 if (!customElements.get("kooktimers-card")) customElements.define("kooktimers-card", KooktimersCard);
+if (!customElements.get("kookwekker-card")) customElements.define("kookwekker-card", KookwekkerCard);
+const HULP = { esc, hoofd, netjes, ontleed, hoeveel, zelfde, herken, schotel, leesBakje, leesGerecht, vaakGekocht, fotoUrl, sterren, timers, timerRij, PLEK, vandaag, iso, kort, OVERIG, plat, afd: () => AFD, alles: () => ALLES };
 const metDeel2 = () => {
-  if (!window.BOODSCHAPPEN_DEEL2 || customElements.get("boodschappen-card")) return;
-  window.BOODSCHAPPEN_DEEL2(BoodschappenCard, { esc, hoofd, netjes, ontleed, zelfde, herken, schotel, leesBakje, PLEK, vandaag, iso, kort, OVERIG, plat, afd: () => AFD, alles: () => ALLES });
+  if (!window.BOODSCHAPPEN_DEEL2 || !window.BOODSCHAPPEN_DEEL3 || customElements.get("boodschappen-card")) return;
+  window.BOODSCHAPPEN_DEEL2(BoodschappenCard, HULP);
+  window.BOODSCHAPPEN_DEEL3(BoodschappenCard, HULP);
   customElements.define("boodschappen-card", BoodschappenCard);
 };
-window.addEventListener("boodschappen-deel2", metDeel2); metDeel2();
+["boodschappen-deel2", "boodschappen-deel3"].forEach((x) => window.addEventListener(x, metDeel2)); metDeel2();
 window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === "boodschappen-card")) window.customCards.push(
   { type: "boodschappen-card", name: "Boodschappen: hele pagina", description: "Boodschappenlijst, gerechten, planning en bakjes in één kaart" },
   { type: "kooktimers-card", name: "Boodschappen: kooktimers", preview: true, description: "Lopende kooktimers. Onzichtbaar als er geen timer loopt",
     // Home Assistant stelt deze kaart voor als je een kooktimer-entiteit kiest
-    getEntitySuggestion: (h, id) => h.entities?.[id]?.platform === "boodschappen" && id.startsWith("sensor.") ? { config: { type: "custom:kooktimers-card", ...KooktimersCard.getStubConfig() } } : null });
-export { esc, hoofd, ontleed, herken, schotel, leesBakje, PLEK, vandaag, iso, laadInfo, laadProducten, toon };
+    getEntitySuggestion: (h, id) => h.entities?.[id]?.platform === "boodschappen" && id.startsWith("sensor.") ? { config: { type: "custom:kooktimers-card", ...KooktimersCard.getStubConfig() } } : null },
+  { type: "kookwekker-card", name: "Boodschappen: snelle kookwekker", preview: true, description: "Knoppen om met één tik een kookwekker te starten, ook met een eigen naam" });
+export { FAV, esc, hoofd, netjes, ontleed, zelfde, herken, schotel, leesBakje, leesGerecht, vaakGekocht, fotoUrl, sterren, plat, PLEK, vandaag, iso, laadInfo, laadProducten, toon, inKiezer };
+export const alles = () => ALLES;

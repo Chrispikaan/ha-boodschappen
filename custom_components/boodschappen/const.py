@@ -10,6 +10,14 @@ CONF_BAKJES = "aantal_bakjes"
 CONF_TELEFOONS = "telefoons"
 CONF_ZINNEN = "zinnen"
 CONF_ZIJBALK = "zijbalk"
+CONF_PERSONEN = "personen"
+CONF_MELD_OP = "meld_op"
+CONF_MELDINGEN = "meldingen"
+CONF_MELDTIJD = "meldtijd"
+CONF_KOPIE = "kopie"
+
+MELDINGEN = ["kooktimer", "bakjes", "ontdooien", "herhaal"]
+STANDAARD_MELDTIJD = "18:00:00"
 
 STANDAARD_BAKJES = 15
 AANTAL_TIMERS = 5

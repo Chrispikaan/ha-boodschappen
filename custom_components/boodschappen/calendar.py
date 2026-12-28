@@ -54,6 +54,15 @@ class Weekmenu(CalendarEntity):
         self._opslag = opslag
         self.entity_id = "calendar.boodschappen_weekmenu"
 
+    async def async_added_to_hass(self) -> None:
+        """Volg wijzigingen die niet via deze entiteit lopen."""
+        self._opslag.melders["weekmenu"] = self._toon
+        self.async_on_remove(lambda: self._opslag.melders.pop("weekmenu", None) and None)
+
+    def _toon(self) -> None:
+        self.async_write_ha_state()
+        self.async_update_event_listeners()
+
     def _events(self) -> list[CalendarEvent]:
         return sorted(
             (
