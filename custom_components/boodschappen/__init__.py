@@ -43,7 +43,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 URL = f"/{DOMAIN}_bestanden"
 MAP = Path(__file__).parent / "frontend"
-KAART = ("producten.js", "kaart.js", "deel2.js")
+KAART = ("producten.js", "kaart.js", "deel2.js", "kaartjes.js")
 
 
 @dataclass
@@ -182,5 +182,6 @@ def ws_info(
             **{k: ids[k] for k in (*LIJSTEN, "kalender")},
             "timers": [ids[f"timer_{nr}"] for nr in range(1, AANTAL_TIMERS + 1)],
             "aantal_bakjes": int(entry.options.get(CONF_BAKJES, STANDAARD_BAKJES)),
+            "pagina": f"/{DOMAIN}" if entry.options.get(CONF_ZIJBALK, True) else None,
         },
     )
